@@ -8,16 +8,34 @@ from engine import config as C
 from engine.demand import generate
 from engine.predictor import Forecaster, best_control
 from engine.controllers import AdaptiveController, FixedController
-from engine.simulator import Junction
+from engine.runner import make_junction
+from engine.sumo_adapter import SumoError
 
 
-def new_run(scenario: C.Scenario, seed=C.DEFAULT_SEED, duration=C.DEFAULT_DURATION, running=False, speed=None, demo=False):
+SUMO_NOTICE = "SUMO is not responding, so this run uses the built-in simulator."
+
+
+def junctions(simulator, scenario, demand, seed):
+    controllers = FixedController(), AdaptiveController(Forecaster(best_control()))
+    return [make_junction(simulator, scenario, demand, c, seed) for c in controllers]
+
+
+def new_run(scenario: C.Scenario, seed=C.DEFAULT_SEED, duration=C.DEFAULT_DURATION, running=False, speed=None, demo=False,
+            simulator=None):
     demand = generate(scenario, seed, duration)
     old = st.session_state.get("run", {})
+    for name in ("fixed", "adaptive"):
+        if hasattr(old.get(name), "close"):
+            old[name].close()
+    simulator, notice = simulator or old.get("simulator", "builtin"), None
+    try:
+        fixed, adaptive = junctions(simulator, scenario, demand, seed)
+    except SumoError:
+        simulator, notice = "builtin", SUMO_NOTICE
+        fixed, adaptive = junctions(simulator, scenario, demand, seed)
     run = {
         "id": uuid.uuid4().hex, "scenario": scenario, "seed": seed, "duration": duration,
-        "fixed": Junction(scenario, demand, FixedController()),
-        "adaptive": Junction(scenario, demand, AdaptiveController(Forecaster(best_control()))),
+        "fixed": fixed, "adaptive": adaptive, "simulator": simulator, "notice": notice,
         "running": running, "speed": speed or old.get("speed", 1), "last": 0.0,
         "demo": {"caption": "Same traffic, two controllers."} if demo else None,
     }
@@ -44,6 +62,16 @@ def finished(run):
 
 
 def advance(run):
+    """Move the run forward. If SUMO fails, restart the same run in the built-in simulator."""
+    try:
+        _advance(run)
+    except SumoError:
+        fresh = new_run(run["scenario"], run["seed"], run["duration"], running=True, speed=run["speed"],
+                        demo=bool(run["demo"]), simulator="builtin")
+        fresh["notice"] = SUMO_NOTICE + " It has restarted from the beginning."
+
+
+def _advance(run):
     """Called on every refresh; button clicks must not add extra simulated time."""
     now = time.monotonic()
     if not run["running"] or now - run["last"] < 0.8:

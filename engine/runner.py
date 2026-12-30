@@ -12,6 +12,7 @@ from .predictor import DATA, Forecaster
 from .simulator import Junction
 
 EVIDENCE_PATH: Path = DATA / "evidence.csv"
+SUMO_EVIDENCE_PATH: Path = DATA / "evidence_sumo.csv"
 
 
 @dataclass(frozen=True)
@@ -34,10 +35,17 @@ def make_controller(kind: str, scenario: C.Scenario, weights: C.Weights = C.Weig
     return AdaptiveController(Forecaster(forecast, use_model or forecast == "ml"), weights)
 
 
+def make_junction(simulator: str, scenario, demand, controller, seed: int):
+    if simulator == "sumo":
+        from .sumo_adapter import SumoJunction
+        return SumoJunction(scenario, demand, controller, seed)
+    return Junction(scenario, demand, controller)
+
+
 def run(scenario: C.Scenario, kind: str, seed: int, duration: int = C.DEFAULT_DURATION, ambulance=None,
-        **options) -> RunResult:
-    """ambulance: optional (time, approach)."""
-    j = Junction(scenario, generate(scenario, seed, duration), make_controller(kind, scenario, **options))
+        simulator: str = "builtin", **options) -> RunResult:
+    """ambulance: optional (time, approach). simulator: 'builtin' or 'sumo'."""
+    j = make_junction(simulator, scenario, generate(scenario, seed, duration), make_controller(kind, scenario, **options), seed)
     while j.t < duration:
         if ambulance and j.t == ambulance[0]:
             j.add_ambulance(ambulance[1])

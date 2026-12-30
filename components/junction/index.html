@@ -38,7 +38,7 @@ const SIGNAL = { green: "#23A05A", amber: "#F0A81C", all_red: "#D93A3A" };
 const SHAPE = { two_wheeler: [3.1, 1.4], auto: [3.2, 1.7], car: [4.4, 2.0], bus: [10.5, 2.7], truck: [8.5, 2.6], ambulance: [5.5, 2.3] };
 const CAR_COLOURS = ["#7FA6C9", "#C9CED6", "#A98F78", "#8D9A86", "#B7848C"];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const laneOffset = lane => (lane === 0 ? 1.5 : 0.5) * LANE;   // lane 0 is the kerb lane
+const laneOffset = lane => (1.5 - lane) * LANE;   // lane 0 is the kerb lane
 const add = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k];
 
 let runId = null, speed = 1, running = false, frames = [], clock = 0, last = 0;
@@ -57,7 +57,8 @@ function receive(args) {
     if (!frames.length) clock = f.t;
     else for (const v of views) {
       const s = f[v.key];
-      for (const r of s.released) v.out.set(r[0], { kind: r[1], a: r[2], lane: r[3], turn: r[4], at: f.t - 1, id: r[0] });
+      const before = frames[frames.length - 1][v.key].index;
+      for (const r of s.released) v.out.set(r[0], { from: before.get(r[0])?.[4] || 0, kind: r[1], a: r[2], lane: r[3], turn: r[4], at: f.t - 1, id: r[0] });
       for (let i = 0; i < Math.min(s.served, 24); i++) v.walkers.push({ at: f.t - 1 + i % 6 * .35, side: (i + f.t) % 4, dir: i % 2, lat: (i * 37 % 10) / 10 });
     }
     frames.push(f);
@@ -152,13 +153,15 @@ function draw(view, a, b, mix, now) {
     if (gone && a !== b) continue;            // drawn below on its path through the junction
     const x = nextRow ? r[4] + (nextRow[4] - r[4]) * mix : r[4];
     if (x > VIEW) continue;
-    const h = HEAD[r[2]], p = add(add([0, 0], h, -(STOP + x)), leftOf(h), laneOffset(r[3]));
+    const lane = nextRow ? r[3] + (nextRow[3] - r[3]) * mix : r[3];
+    const h = HEAD[r[2]], p = add(add([0, 0], h, -(STOP + x)), leftOf(h), laneOffset(lane));
     drawVehicle(c, r[1], id, p, h, now);
   }
   for (const [id, d] of view.out) {
     const age = clock - d.at;
     if (age < 0) continue;
-    const travelled = age < 1 ? 7 * age * age * .5 + 1.5 * age : 5 + (age - 1) * 10;
+    // Moving vehicles carry on at speed; stopped ones pull away from the line
+    const travelled = d.from > 1.5 ? 10 * age - d.from : age < 1 ? 7 * age * age * .5 + 1.5 * age : 5 + (age - 1) * 10;
     if (travelled > VIEW + STOP + 14) { view.out.delete(id); continue; }
     const [p, dir] = pathPoint(d, travelled);
     drawVehicle(c, d.kind, id, p, dir, now);

@@ -9,11 +9,21 @@ Fixed signals give the same green time whether a road is empty or full. SignalSe
 Python 3.11 is recommended.
 
 ```bash
+git clone https://github.com/veersingh-mu/signalsense.git
+cd signalsense
 pip install -r requirements.txt
 streamlit run app.py --server.port 5000 --server.address 0.0.0.0 --server.headless true
 ```
 
 No login, API key or SUMO installation is needed. For live road speed, set `TOMTOM_API_KEY` in the environment (Replit Secrets).
+
+## Use SUMO (optional)
+
+```bash
+pip install -r requirements-sumo.txt
+```
+
+Restart the app and choose **SUMO via TraCI** under Simulator on the Live Junction page. SUMO then moves every vehicle, and SignalSense reads the queues and sets the signals through TraCI. Without SUMO, or if it stops responding, the app uses its built-in simulator.
 
 ## Test it
 
@@ -27,6 +37,8 @@ pytest
 python scripts/train_model.py     # demand model and its test error
 python scripts/run_evidence.py    # 5 scenarios x 3 controllers x 20 seeds
 python scripts/train_bandit.py    # learning lab
+python scripts/run_evidence.py --sumo      # optional: the same experiment in SUMO, 10 seeds
+python scripts/build_sumo_network.py       # optional: rebuild the SUMO junction
 ```
 
 Run them in this order: the evidence uses whichever forecast the first script finds better.
@@ -36,6 +48,7 @@ Run them in this order: the evidence uses whichever forecast the first script fi
 | Folder | Purpose |
 |---|---|
 | `engine/` | Simulation, controllers, prediction and metrics. No Streamlit code. |
+| `engine/sumo_adapter.py`, `engine/sumo/` | SUMO connection through TraCI, and the junction network |
 | `views/` | The four pages and the live-run state |
 | `components/junction/` | Animated canvas in plain JavaScript |
 | `components/live_chart/` | Plotly charts that update in place during a live run |
@@ -59,7 +72,7 @@ Guards come before the score: sensor failure, ambulance, pedestrian wait (120 s)
 - Ambulances wait in their queue, and automatic priority is off during sensor fallback.
 - The wait limits trigger a change; they do not guarantee a maximum wait.
 - One junction only. Green waves across junctions are future work.
-- The SUMO/TraCI adapter is not built. The app uses its own Python simulator.
+- In SUMO runs, vehicles move in SUMO, while pedestrians and sensors are still SignalSense's own models.
 
 ## 90-second demo
 

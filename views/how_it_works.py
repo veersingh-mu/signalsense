@@ -105,6 +105,7 @@ with st.container(key="panel_limits"):
     st.subheader("Assumptions and limits", anchor=False)
     st.markdown("""
 - Traffic, sensors and the junction are simulated. No real junction data has been used.
+- Two simulators can move the traffic: a built-in one, and SUMO through TraCI where it is installed. Both use the same controller.
 - Traffic runs in two lanes per approach. Real two-wheelers filter between vehicles, which would change discharge rates.
 - An ambulance waits in its queue; other vehicles do not pull aside.
 - PCU values are simplified prototype values and can be changed:

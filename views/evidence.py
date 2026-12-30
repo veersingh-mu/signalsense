@@ -4,7 +4,7 @@ import streamlit as st
 
 from engine import config as C
 from engine.predictor import best_control
-from engine.runner import EVIDENCE_PATH, run
+from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH, run
 from views import ui
 
 NAMES = {s.id: s.name for s in C.SCENARIOS.values()}
@@ -83,6 +83,28 @@ with st.container(key="panel_table"):
                 if (y - x if m == "throughput" else x - y) > 0.05:
                     trade.append(f"- **Trade-off, {NAMES[s]}:** {label[0].lower() + label[1:]} is {x:.1f} with Adaptive and {y:.1f} with {C.CONTROLLERS[other]}.")
     st.markdown("\n".join(trade) if trade else "Adaptive was not worse than either baseline on any measure in these runs.")
+
+if SUMO_EVIDENCE_PATH.exists():
+    with st.container(key="panel_sumo"):
+        st.subheader("Checked in SUMO", anchor=False)
+        sumo = pd.read_csv(SUMO_EVIDENCE_PATH)
+        sm = sumo.groupby(["scenario", "controller"])[list(METRICS)].mean()
+        sw = sm["avg_wait"].unstack().loc[order]
+        st.markdown(f"The same controllers and traffic, with vehicles moved by SUMO, an independent open-source traffic simulator. "
+                    f"Adaptive had a lower average wait in {int((sw.adaptive < sw.fixed).sum())} of {len(order)} scenarios against Fixed, "
+                    f"and in {int((sw.adaptive < sw.tuned).sum())} of {len(order)} against Tuned fixed.")
+        fig = go.Figure([go.Bar(name=label, x=[NAMES[s] for s in order], y=sw[k], marker_color=ui.COLOURS[label],
+                                text=sw[k].round(0).astype(int), textposition="outside", cliponaxis=False)
+                         for k, label in C.CONTROLLERS.items()])
+        ui.chart(ui.style(fig, 320, "Average wait (s)"), "sumo_chart")
+        worse = [f"{label[0].lower() + label[1:]} in {NAMES[s]} ({sm.loc[(s, 'adaptive'), m]:.1f} against {sm.loc[(s, o), m]:.1f} with {C.CONTROLLERS[o]})"
+                 for s in order for m, label in METRICS.items() for o in ("fixed", "tuned")
+                 if (sm.loc[(s, o), m] - sm.loc[(s, "adaptive"), m]) * (1 if m == "throughput" else -1) > 0.05]
+        if worse:
+            st.markdown("**Trade-offs in SUMO:** " + "; ".join(worse) + ".")
+        st.caption(f"Mean of {sumo.seed.nunique()} seeds. SUMO handles car-following, lane changes and turning. Signals, sensors and pedestrians are SignalSense's own. "
+                   "The controller was not retuned for SUMO.")
+        st.download_button("Download SUMO CSV", sumo.to_csv(index=False), "signalsense_evidence_sumo.csv", "text/csv", icon=":material/download:")
 
 with st.container(key="panel_fuel"):
     st.subheader("Estimated idling fuel and CO2", anchor=False)

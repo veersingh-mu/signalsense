@@ -6,9 +6,11 @@ import streamlit as st
 
 from components import junction_view, live_chart
 from engine import config as C
+from engine import sumo_adapter
 from services import external
 from views import state, ui
 
+SIMULATORS = {"builtin": "Built-in simulator", "sumo": "SUMO via TraCI"}
 STATUS = {"adaptive": "Adaptive", "emergency": "Emergency priority", "fallback": "Sensor fallback"}
 
 
@@ -32,6 +34,11 @@ def pick_scenario():
         state.new_run(C.SCENARIOS[chosen])
     elif "custom" in st.session_state:
         state.new_run(**st.session_state.custom)
+
+
+def pick_simulator():
+    run = state.current()
+    state.new_run(run["scenario"], run["seed"], run["duration"], simulator=st.session_state.live_simulator)
 
 
 def pick_speed():
@@ -99,14 +106,18 @@ def controls(run):
 def live():
     run = state.current()
     state.advance(run)
+    run = state.current()      # a SUMO failure replaces the run
     fixed, adaptive = run["fixed"], run["adaptive"]
     ctrl, done = adaptive.controller, state.finished(run)
     progress = "Completed" if done else "Running" if run["running"] else "Paused" if fixed.t else "Ready"
     st.html(f'<div class="status"><span>Simulation time <b>{fixed.t // 60:02d}:{fixed.t % 60:02d}</b> of '
             f'{run["duration"] // 60:02d}:{run["duration"] % 60:02d}</span><span>{progress}</span>'
-            f'<span class="pill {ctrl.mode}">{STATUS[ctrl.mode]}</span><span>Seed {run["seed"]}</span></div>')
+            f'<span class="pill {ctrl.mode}">{STATUS[ctrl.mode]}</span><span>Seed {run["seed"]}</span>'
+            f'<span>{SIMULATORS[run["simulator"]]}</span></div>')
     controls(run)
     fm, am = fixed.metrics(), adaptive.metrics()
+    if run["notice"]:
+        st.warning(run["notice"], icon=":material/info:")
     if run["demo"]:
         st.info(run["demo"]["caption"], icon=":material/slideshow:")
         if run["demo"].get("done"):
@@ -178,7 +189,8 @@ def decision_log(run):
 
 
 run = state.current()
-title, place, scenario = st.columns([3, 1.6, 1.4], vertical_alignment="bottom")
+has_sumo = sumo_adapter.available()
+title, place, scenario, *extra = st.columns([3, 1.6, 1.4] + ([1.4] if has_sumo else []), vertical_alignment="bottom")
 title.title("SignalSense", anchor=False)
 title.markdown("Two signals, the same traffic. One follows a timer, the other responds.")
 name = place.selectbox("Junction", list(C.JUNCTIONS), index=list(C.JUNCTIONS).index(st.session_state.get("place", list(C.JUNCTIONS)[0])))
@@ -188,5 +200,9 @@ if "live_scenario" not in st.session_state:
     st.session_state.live_scenario = run["scenario"].id
 scenario.selectbox("Scenario", options, key="live_scenario", on_change=pick_scenario,
                    format_func=lambda s: C.SCENARIOS[s].name if s in C.SCENARIOS else "Custom")
+if has_sumo:
+    if st.session_state.get("live_simulator") != run["simulator"]:
+        st.session_state.live_simulator = run["simulator"]
+    extra[0].selectbox("Simulator", list(SIMULATORS), key="live_simulator", on_change=pick_simulator, format_func=SIMULATORS.get)
 live()
 place_line(name)
