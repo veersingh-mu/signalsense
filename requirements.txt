@@ -6,3 +6,7 @@ scikit-learn==1.9.1
 joblib>=1.4
 requests>=2.32
 pytest>=8.0
+# SUMO for Linux servers such as the live app. On Windows or macOS, use requirements-sumo.txt.
+eclipse-sumo>=1.20; sys_platform == "linux"
+traci>=1.20; sys_platform == "linux"
+sumolib>=1.20; sys_platform == "linux"

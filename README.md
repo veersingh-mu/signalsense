@@ -19,6 +19,8 @@ No login, API key or SUMO installation is needed. For live road speed, set `TOMT
 
 ## Use SUMO (optional)
 
+On Linux, and in the [live app](https://signalsense-byteforce.streamlit.app/), SUMO is already included. On Windows or macOS, install it with:
+
 ```bash
 pip install -r requirements-sumo.txt
 ```
