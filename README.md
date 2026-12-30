@@ -15,7 +15,7 @@ pip install -r requirements.txt
 streamlit run app.py --server.port 5000 --server.address 0.0.0.0 --server.headless true
 ```
 
-No login, API key or SUMO installation is needed. For live road speed, set `TOMTOM_API_KEY` in the environment (Replit Secrets).
+No login, API key or SUMO installation is needed. For live road speed, set `TOMTOM_API_KEY` as an environment variable.
 
 ## Use SUMO (optional)
 
