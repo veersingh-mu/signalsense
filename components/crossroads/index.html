@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignalSense junction drawing</title>
+<style>
+  @font-face { font-family: "Chivo Mono"; font-weight: 500; src: url(../components.panels/fonts/chivo-mono-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Chivo Mono"; font-weight: 800; src: url(../components.panels/fonts/chivo-mono-latin-800-normal.woff2) format("woff2"); }
+  * { box-sizing: border-box; }
+  :root { color-scheme: light; --font: "Chivo Mono", ui-monospace, Consolas, monospace; --ink: #0A0D13; --quiet: #525A66; --card: #FBFDFF; --paper: #EDF0F4; --amber: #F4B52B; --accent: #2054E0;
+    --hairline-plate: var(--card); --hairline-hi: var(--accent); --hairline-edge: var(--ink); --hairline-mid: #7E8896; --hairline-lo: #BFC5CE; }
+  html, body { overflow-x: clip; }
+  body { margin: 0; font-variant-ligatures: none; font-family: var(--font); color: var(--ink); background: transparent; }
+  .panel { background: var(--card); border: 2px solid var(--ink); overflow: hidden; }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; padding: 12px 16px; background: var(--ink); color: var(--card); }
+  .title { font-size: 17px; font-weight: 800; }
+  .hint { font-size: 13px; color: #A9B1BD; }
+  /* The drawing leaves air above and below it in its frame; the panel trims some of it. */
+  .crop { max-width: 820px; margin: 0 auto; overflow: hidden; }
+  #stage { margin: -14% 0 -14%; outline: none; }
+  .panel:has(#stage:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
+</style>
+</head>
+<body>
+<section class="panel" id="panel">
+  <div class="head"><div class="title" id="read" aria-live="polite"></div><div class="hint">Point at a road, tap it, or use the arrow keys, to give it the green</div></div>
+  <div class="crop"><div id="stage"></div></div>
+</section>
+<script src="kernel.js"></script>
+<script>
+"use strict";
+// Shows the figure in crossroads.js, drawn with Hairline (MIT, see HAIRLINE_LICENSE.txt).
+const post = (type, extra) => parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+const LABEL = { rest: "Green: East, the longest queue", north: "Green: North", east: "Green: East", south: "Green: South", west: "Green: West" };
+window.hairline = (figure) => {
+  const stage = document.getElementById("stage"), out = document.getElementById("read");
+  HL.inject(document);
+  stage.setAttribute("data-hairline", figure.name);
+  stage.setAttribute("role", "group");
+  stage.setAttribute("aria-label", figure.means + " Use the arrow keys to choose a road.");
+  stage.tabIndex = 0;
+  const svg = HL.mk("svg", { viewBox: "0 0 400 320", "aria-hidden": "true" }, stage);
+  const read = { set textContent(v) { out.textContent = LABEL[v]; } };
+  read.textContent = "rest";
+  figure.mount({ stage, svg, read }, figure.range[1]);
+  // Arrow keys do what the pointer does: each one points at the road that lies that way on screen
+  const spot = { ArrowUp: figure.tour[0], ArrowRight: figure.tour[1], ArrowDown: figure.tour[2], ArrowLeft: figure.tour[3] };
+  const leave = () => stage.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+  stage.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return leave();
+    if (!spot[e.key]) return;
+    e.preventDefault();
+    const box = stage.getBoundingClientRect(), [x, y] = spot[e.key];
+    stage.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: box.left + x / 400 * box.width, clientY: box.top + y / 320 * box.height }));
+  });
+  stage.addEventListener("blur", leave);
+};
+const panel = document.getElementById("panel");
+let height = 0;
+new ResizeObserver(() => {
+  const h = Math.ceil(panel.getBoundingClientRect().height);
+  if (h !== height) { height = h; post("streamlit:setFrameHeight", { height: h }); }
+}).observe(panel);
+post("streamlit:componentReady", { apiVersion: 1 });
+</script>
+<script type="module" src="crossroads.js"></script>
+</body>
+</html>

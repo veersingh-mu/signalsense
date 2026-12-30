@@ -23,12 +23,11 @@ def experiment(seeds):
 
 
 st.title("Evidence", anchor=False)
-st.markdown("Every controller faces exactly the same vehicles and pedestrians for each scenario and seed.")
-with st.container(key="panel_run"):
-    a, b, c = st.columns([1.4, 1.2, 3], vertical_alignment="bottom")
-    seeds = a.segmented_control("Seeds per scenario", [5, 10, 20], default=5) or 5
-    if b.button("Run again", icon=":material/replay:", width="stretch"):
-        st.session_state.evidence = experiment(seeds)
+st.markdown("Every controller faces exactly the same vehicles and pedestrians for each scenario and seed")
+row = st.container(horizontal=True, vertical_alignment="bottom", gap="small")
+seeds = row.segmented_control("Seeds per scenario", [5, 10, 20], default=5) or 5
+if row.button("Run again", icon=":material/replay:"):
+    st.session_state.evidence = experiment(seeds)
 if "evidence" in st.session_state:
     df = st.session_state.evidence
 elif EVIDENCE_PATH.exists():
@@ -36,23 +35,25 @@ elif EVIDENCE_PATH.exists():
 else:
     st.info("No saved results yet. Choose the number of seeds and press Run again.")
     st.stop()
-c.download_button("Download CSV", df.to_csv(index=False), "signalsense_evidence.csv", "text/csv", icon=":material/download:")
+row.download_button("Download CSV", df.to_csv(index=False), "signalsense_evidence.csv", "text/csv", icon=":material/download:")
 
 mean = df.groupby(["scenario", "controller"])[list(METRICS) + ["idle_fuel_l", "co2_kg"]].mean()
 order = list(C.SCENARIOS)
 wait = mean["avg_wait"].unstack().loc[order]
 wins, wins_tuned = int((wait.adaptive < wait.fixed).sum()), int((wait.adaptive < wait.tuned).sum())
-st.header(f"Adaptive cut average wait in {wins} of {len(order)} scenarios against Fixed, and in {wins_tuned} of {len(order)} "
-          "against Tuned fixed.", anchor=False)
+finding, picture = st.columns([1, 2.05])
+with finding.container(key="ink_finding", height="stretch", vertical_alignment="distribute"):
+    st.header(f"Adaptive cut average wait in {wins} of {len(order)} scenarios against Fixed, and in {wins_tuned} of {len(order)} "
+              "against Tuned fixed", anchor=False)
+    st.caption(f"Mean of {df.seed.nunique()} seeds. Tuned fixed sets its green times from the scenario's true average demand, "
+               "which a real fixed plan would only know approximately.")
 
-with st.container(key="panel_wait"):
+with picture.container(key="panel_wait", height="stretch"):
     st.subheader("Average wait by scenario", anchor=False)
     fig = go.Figure([go.Bar(name=label, x=[NAMES[s] for s in order], y=wait[k], marker_color=ui.COLOURS[label],
                             text=wait[k].round(0).astype(int), textposition="outside", cliponaxis=False)
                      for k, label in C.CONTROLLERS.items()])
-    ui.chart(ui.style(fig, 340, "Seconds"), "wait_chart")
-    st.caption(f"Mean of {df.seed.nunique()} seeds. Tuned fixed sets its green times from the scenario's true average demand, "
-               "which a real fixed plan would only know approximately.")
+    ui.chart(ui.style(fig, 360, "Seconds"), "wait_chart")
 
 with st.container(key="panel_seeds"):
     st.subheader("Every run, seed by seed", anchor=False)
@@ -73,8 +74,9 @@ with st.container(key="panel_table"):
     table["controller"] = pd.Categorical(table.controller.map(C.CONTROLLERS), list(C.CONTROLLERS.values()), ordered=True)
     table = table.sort_values(["scenario", "controller"])
     table["scenario"] = table.scenario.astype(str).map(NAMES)
-    st.dataframe(table.rename(columns={"scenario": "Scenario", "controller": "Controller", **METRICS}), hide_index=True, width="stretch",
-                 height=35 * 16 + 3, column_config={v: st.column_config.NumberColumn(format="%.1f") for v in METRICS.values()})
+    table["controller"] = table.controller.astype(str)
+    ui.table(table.rename(columns={"scenario": "Scenario", "controller": "Controller", **METRICS}), "measures",
+             lamps=("Controller", ui.COLOURS))
     trade = []
     for s in order:
         for m, label in METRICS.items():
@@ -85,8 +87,7 @@ with st.container(key="panel_table"):
     st.markdown("\n".join(trade) if trade else "Adaptive was not worse than either baseline on any measure in these runs.")
 
 if SUMO_EVIDENCE_PATH.exists():
-    with st.container(key="panel_sumo"):
-        st.subheader("Checked in SUMO", anchor=False)
+    with ui.section("sumo", "Checked in SUMO"):
         sumo = pd.read_csv(SUMO_EVIDENCE_PATH)
         sm = sumo.groupby(["scenario", "controller"])[list(METRICS)].mean()
         sw = sm["avg_wait"].unstack().loc[order]
@@ -106,16 +107,14 @@ if SUMO_EVIDENCE_PATH.exists():
                    "The controller was not retuned for SUMO.")
         st.download_button("Download SUMO CSV", sumo.to_csv(index=False), "signalsense_evidence_sumo.csv", "text/csv", icon=":material/download:")
 
-with st.container(key="panel_fuel"):
-    st.subheader("Estimated idling fuel and CO2", anchor=False)
-    st.markdown("Estimate based on configurable assumptions, for one 15-minute run.")
+with ui.section("fuel", "Estimated idling fuel and CO₂"):
+    st.markdown("Estimate based on configurable assumptions, for one 15-minute run")
     saved = pd.DataFrame({"Scenario": [NAMES[s] for s in order]})
     for other, label in (("fixed", "Fixed"), ("tuned", "Tuned fixed")):
-        for m, unit in (("idle_fuel_l", "Fuel saved (L)"), ("co2_kg", "CO2 saved (kg)")):
+        for m, unit in (("idle_fuel_l", "Fuel saved (L)"), ("co2_kg", "CO₂ saved (kg)")):
             saved[f"{unit} vs {label}"] = [mean.loc[(s, other), m] - mean.loc[(s, "adaptive"), m] for s in order]
-    st.dataframe(saved, hide_index=True, width="stretch",
-                 column_config={k: st.column_config.NumberColumn(format="%.2f") for k in saved.columns[1:]})
+    ui.table(saved, "saved", digits=2)
     with st.expander("Assumptions"):
         st.dataframe(pd.DataFrame({"Vehicle": C.KIND_LABEL.values(), "Idle fuel (L per hour)": C.IDLE_L_PER_H.values(),
-                                   "CO2 (kg per L)": C.CO2_KG_PER_L.values()}), hide_index=True)
+                                   "CO₂ (kg per L)": C.CO2_KG_PER_L.values()}), hide_index=True)
         st.markdown("Every stopped second is counted as engine idling. Drivers who switch off, and fuel used in moving off, are not modelled.")

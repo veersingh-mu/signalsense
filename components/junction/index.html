@@ -3,20 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<title>SignalSense live junctions</title>
 <style>
+  @font-face { font-family: "Chivo Mono"; font-weight: 500; src: url(../components.panels/fonts/chivo-mono-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Chivo Mono"; font-weight: 800; src: url(../components.panels/fonts/chivo-mono-latin-800-normal.woff2) format("woff2"); }
+  :root { color-scheme: light; --font: "Chivo Mono", ui-monospace, Consolas, monospace; --ink: #0A0D13; --quiet: #525A66; --card: #FBFDFF; --paper: #EDF0F4; --amber: #F4B52B; --alert: #C62828; --caution: #0A0D13; }
+  html, body { overflow-x: clip; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "IBM Plex Sans", system-ui, sans-serif; color: #14213D; background: transparent; }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .panel { background: #fff; border: 1px solid #D9DFE7; border-radius: 8px; overflow: hidden; min-width: 0; }
-  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; min-height: 58px; }
-  .title { font-size: 16px; font-weight: 600; }
-  .state { font-size: 14px; color: #5B667A; text-align: right; font-variant-numeric: tabular-nums; }
+  body { margin: 0; font-variant-ligatures: none; font-family: var(--font); color: var(--ink); background: transparent; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .panel { background: var(--card); border: 2px solid var(--ink); overflow: hidden; min-width: 0; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; min-height: 48px; border-bottom: 2px solid var(--ink); }
+  .panel + .panel .head { background: var(--ink); color: var(--card); }
+  .panel + .panel .state { color: var(--amber); }
+  .title { font-size: 15px; font-weight: 800; }
+  .state { font-size: 13px; color: var(--quiet); text-align: right; font-variant-numeric: tabular-nums; }
   canvas { display: block; width: 100%; aspect-ratio: 1.2; }
-  .note { padding: 8px 14px; font-size: 13px; color: #5B667A; min-height: 37px; }
-  .note.emergency { color: #B3261E; font-weight: 600; }
-  .note.fallback { color: #7A5200; font-weight: 600; }
-  @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+  .note { padding: 8px 16px; font-size: 13px; color: var(--quiet); min-height: 40px; border-top: 2px solid var(--ink); }
+  .note.emergency { color: var(--alert); font-weight: 800; }
+  .note.fallback { color: var(--caution); background: var(--amber); font-weight: 800; }
+  @media (max-width: 700px) { .head { min-height: 60px; } .note { min-height: 48px; } }
+  @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -110,12 +117,12 @@ function drawVehicle(c, kind, id, front, dir, now) {
   c.restore();
 }
 
-function label(c, text, x, y, size, align = "center", fill = "#14213D", back = "rgba(255,255,255,.93)") {
-  c.font = `600 ${size}px "IBM Plex Sans", system-ui, sans-serif`;
+function label(c, text, x, y, size, align = "center", fill = "#0A0D13", back = "#FBFDFF") {
+  c.font = `500 ${size}px "Chivo Mono", ui-monospace, monospace`;
   c.textAlign = "left"; c.textBaseline = "middle";
   const w = c.measureText(text).width, p = size * .45;
   const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
-  c.fillStyle = back; c.beginPath(); c.roundRect(left - p, y - size * .85, w + p * 2, size * 1.7, size * .35); c.fill();
+  c.fillStyle = back; c.fillRect(left - p, y - size * .85, w + p * 2, size * 1.7);
   c.fillStyle = fill; c.fillText(text, left, y + size * .04);
 }
 
@@ -127,16 +134,16 @@ function draw(view, a, b, mix, now) {
   const c = cv.getContext("2d"), px = box / (VIEW * 2);
   const s = a[view.key], e = b[view.key];
   c.setTransform(dpr * px, 0, 0, dpr * px, box * dpr / 2, tall * dpr / 2);
-  c.fillStyle = "#DDE5DC"; c.fillRect(-VIEW, -VIEW, VIEW * 2, VIEW * 2);
-  c.fillStyle = "#C9D0D6"; const kerb = HALF + 1.4;
+  c.fillStyle = "#D5DAE1"; c.fillRect(-VIEW, -VIEW, VIEW * 2, VIEW * 2);
+  c.fillStyle = "#EDF0F4"; const kerb = HALF + 1.4;
   c.fillRect(-kerb, -VIEW, kerb * 2, VIEW * 2); c.fillRect(-VIEW, -kerb, VIEW * 2, kerb * 2);
-  c.fillStyle = "#2B303A";
+  c.fillStyle = "#14181F";
   c.fillRect(-HALF, -VIEW, HALF * 2, VIEW * 2); c.fillRect(-VIEW, -HALF, VIEW * 2, HALF * 2);
 
   for (let i = 0; i < 4; i++) {
     const h = HEAD[i], l = leftOf(h), at = (back, side) => add(add([0, 0], h, -back), l, side);
     const line = (p, q, w, colour, dash = []) => { c.strokeStyle = colour; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.stroke(); c.setLineDash([]); };
-    line(at(STOP, 0), at(VIEW, 0), .35, "#D9B84A");
+    line(at(STOP, 0), at(VIEW, 0), .35, "#F4B52B");
     line(at(STOP, LANE), at(VIEW, LANE), .22, "#AEB6C2", [3, 4]);
     line(at(STOP, -LANE), at(VIEW, -LANE), .22, "#AEB6C2", [3, 4]);
     line(at(STOP, 0), at(STOP, HALF), .7, "#FFFFFF");
@@ -186,13 +193,13 @@ function draw(view, a, b, mix, now) {
 
   // Signal heads and labels use CSS pixels so text stays readable at any size
   c.setTransform(dpr, 0, 0, dpr, box * dpr / 2, tall * dpr / 2);
-  const font = Math.max(12, Math.min(14, box / 40));
+  const font = Math.max(11, Math.min(13, box / 40));
   for (let i = 0; i < 4; i++) {
     const h = HEAD[i], l = leftOf(h), light = s.phase === i ? s.light : "all_red";
     const p = add(add([0, 0], h, -(STOP + 1.5) * px), l, (HALF + 4.2) * px), r = Math.max(6, 2.3 * px);
-    c.fillStyle = "#14213D"; c.beginPath(); c.arc(p[0], p[1], r + 3, 0, 7); c.fill();
+    c.fillStyle = "#0A0D13"; c.beginPath(); c.arc(p[0], p[1], r + 3, 0, 7); c.fill();
     c.fillStyle = SIGNAL[light]; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill();
-    c.fillStyle = "#fff"; c.font = `600 ${r * 1.25}px system-ui`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = "#fff"; c.font = `800 ${r * 1.25}px "Chivo Mono"`; c.textAlign = "center"; c.textBaseline = "middle";
     c.fillText(light === "green" ? "G" : light === "amber" ? "A" : "R", p[0], p[1] + .5);
     const edge = tall / 2 - font * 1.6, q = s.sensor_ok[i] || view.key === "fixed" ? `${s.queue[i]} PCU` : "No sensor data";
     const text = `${NAMES[i]}: ${q}`;

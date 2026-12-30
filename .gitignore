@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .streamlit/secrets.toml
 components/live_chart/plotly.min.js
+frontend/node_modules/
+frontend/signalsense.*

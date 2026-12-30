@@ -1,0 +1,12 @@
+:root {
+  --color-accent: #2054E0;
+  --color-on-accent: #FBFDFF;
+  --color-text-primary: #0A0D13;
+  --color-text-secondary: #525A66;
+  --color-background-body: #EDF0F4;
+  --color-background-card: #FBFDFF;
+  --color-border: #BFC5CE;
+  --color-border-control: #0A0D13;
+  --radius-element: 0px;
+  --radius-container: 0px;
+}

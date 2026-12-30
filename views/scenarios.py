@@ -4,24 +4,24 @@ from engine import config as C
 from views import state
 
 st.title("Scenarios", anchor=False)
-st.markdown("Pick a ready-made situation, or set the traffic yourself.")
+st.markdown("Pick a ready-made situation, or set the traffic yourself")
 
 
-def show(cell, s):
-    with cell.container(key=f"panel_{s.id}"):
-        st.subheader(s.name, anchor=False)
-        st.markdown(s.description)
-        n, e, so, w = s.demand_pcu_h
-        st.markdown(f"North {n}, East {e}, South {so}, West {w} PCU/h  \n{s.ped_per_h} pedestrians/h")
+def show(s):
+    name, text, demand, go = st.container(key=f"row_{s.id}").columns([1.5, 2, 2.4, 1.5], vertical_alignment="center")
+    name.header(s.name, anchor=False)
+    text.markdown(s.description.rstrip("."))
+    n, e, so, w = s.demand_pcu_h
+    demand.caption(f"North {n:,}, East {e:,}, South {so:,}, West {w:,} PCU/h  \n{s.ped_per_h} pedestrians/h")
+    with go:
         if st.button("Open in Live Junction", key=f"open_{s.id}", width="stretch"):
             state.new_run(s)
             st.switch_page(st.session_state.pages["live"])
 
 
-items = list(C.SCENARIOS.values())
-for row in (items[:3], items[3:]):
-    for cell, s in zip(st.columns(3), row):
-        show(cell, s)
+with st.container(gap=None):
+    for s in C.SCENARIOS.values():
+        show(s)
 
 with st.container(key="panel_custom"):
     st.subheader("Custom scenario", anchor=False)

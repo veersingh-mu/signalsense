@@ -4,6 +4,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from components import crossroads, panel
 from engine import config as C
 from engine.bandit import BANDIT_FILE
 from engine.controllers import ped_score, vehicle_score
@@ -11,13 +12,18 @@ from engine.predictor import DATA, model_metrics
 from views import ui
 
 st.title("How It Works", anchor=False)
-st.markdown("SignalSense repeats four steps every simulated second.")
-st.html("""<div class="flow">
-<div><b>Sense</b>Queue, longest wait, predicted arrivals, waiting pedestrians and sensor health.</div>
-<div><b>Guard</b>Check sensor failure, ambulances, pedestrian wait and starved approaches first.</div>
-<div><b>Score</b>Give each phase a score from its queue, wait and pedestrian demand.</div>
-<div><b>Actuate</b>Hold green, or switch through amber and all-red.</div></div>
-<div class="loop">Feedback: the new signal changes the queues, which are sensed again one second later</div>""")
+st.markdown("Green goes to the road that needs it most")
+drawing, route = st.columns([1.55, 1])
+with drawing:
+    crossroads(key="crossroads", default=None)
+with route:
+    st.markdown("SignalSense repeats four steps every simulated second")
+    panel("steps", "steps", items=[
+        ["Sense", "Queue, longest wait, predicted arrivals, waiting pedestrians and sensor health."],
+        ["Guard", "Check sensor failure, ambulances, pedestrian wait and starved approaches first."],
+        ["Score", "Give each phase a score from its queue, wait and pedestrian demand."],
+        ["Actuate", "Hold green, or switch through amber and all-red."]])
+    st.caption("The new signal changes the queues, which are sensed again one second later")
 
 with st.container(key="panel_score"):
     st.subheader("Try the score", anchor=False)
@@ -40,8 +46,7 @@ with st.container(key="panel_score"):
         st.markdown(f"{higher} leads by {gap:.2f}. A lead must exceed {C.SWITCH_MARGIN} to interrupt a green that still has traffic. "
                     "Once the current approach is clear, the highest score goes next.")
 
-with st.container(key="panel_safety"):
-    st.subheader("Safety rules", anchor=False)
+with ui.section("safety", "Safety rules"):
     st.markdown(f"""
 - Only one approach has green at a time, and no vehicle is released while pedestrians cross.
 - Every vehicle green is followed by {C.AMBER_S} s of amber and {C.ALL_RED_S} s of all-red. Nothing shortens these, including an ambulance.
@@ -53,8 +58,7 @@ with st.container(key="panel_safety"):
 The wait limits are triggers, not guarantees: the minimum green and clearance still have to finish first.
 """)
 
-with st.container(key="panel_ml"):
-    st.subheader("Demand prediction", anchor=False)
+with ui.section("ml", "Demand prediction"):
     m = model_metrics()
     if not m:
         st.info("The model has not been trained. SignalSense is using its moving-average forecast.")
@@ -80,29 +84,27 @@ The model is {'more' if better else 'less'} accurate than the simple baseline. A
         with right:
             top = max(m["sample_actual"] + m["sample_predicted"])
             fig = go.Figure([go.Scatter(x=m["sample_predicted"], y=m["sample_actual"], mode="markers", name="Test prediction",
-                                        marker=dict(color="#1F5FBF", size=6, opacity=.5)),
-                             go.Scatter(x=[0, top], y=[0, top], mode="lines", name="Perfect prediction", line=dict(color="#8A94A6", dash="dash"))])
+                                        marker=dict(color=ui.LIVE, size=6, opacity=.5)),
+                             go.Scatter(x=[0, top], y=[0, top], mode="lines", name="Perfect prediction", line=dict(color=ui.COLOURS["Fixed"], dash="dash"))])
             ui.chart(ui.style(fig, 360, "Actual PCU", "Predicted PCU").update_layout(hovermode="closest"), "ml_chart")
 
 path = DATA / BANDIT_FILE
 if path.exists():
     r = json.loads(path.read_text())
-    with st.container(key="panel_lab"):
-        st.subheader("Learning lab", anchor=False)
+    with ui.section("lab", "Learning lab"):
         st.markdown("A bandit-based reinforcement learning experiment. Over 40 episodes it tries 12 combinations of queue weight, wait weight "
                     "and switch margin, and favours the ones that give less waiting. It cannot change the safety rules. These runs use the moving-average forecast.")
         h = pd.DataFrame(r["history"])
-        fig = go.Figure([go.Scatter(x=h.episode, y=h.reward, mode="markers", name="Episode reward", marker=dict(color="#9DB9E2", size=8)),
-                         go.Scatter(x=h.episode, y=h.reward.rolling(8, min_periods=1).mean(), mode="lines", name="8-episode average", line=dict(color="#1F5FBF", width=2.5))])
-        ui.style(fig, 280, "Reward (closer to 0 is better)", "Episode").update_yaxes(rangemode="normal")
+        fig = go.Figure([go.Scatter(x=h.episode, y=h.reward, mode="markers", name="Episode reward", marker=dict(color=ui.SOFT, size=8)),
+                         go.Scatter(x=h.episode, y=h.reward.rolling(8, min_periods=1).mean(), mode="lines", name="8-episode average", line=dict(color=ui.LIVE, width=2.5))])
+        ui.style(fig, 330, "Reward (closer to 0 is better)", "Episode").update_yaxes(rangemode="normal")
         ui.chart(fig, "bandit_chart")
         x, a, b = r["weights"], r["test_reward_learned"], r["test_reward_default"]
         verdict = "better than" if a > b + 1 else "worse than" if a < b - 1 else "about the same as"
         st.markdown(f"It chose queue weight {x['queue']}, wait weight {x['wait']} and margin {x['margin']}. On 20 unseen seeds its reward was {a:.1f}, "
                     f"{verdict} the default settings at {b:.1f}. The live signal keeps the default settings.")
 
-with st.container(key="panel_limits"):
-    st.subheader("Assumptions and limits", anchor=False)
+with ui.section("limits", "Assumptions and limits"):
     st.markdown("""
 - Traffic, sensors and the junction are simulated. No real junction data has been used.
 - Two simulators can move the traffic: a built-in one, and SUMO through TraCI where it is installed. Both use the same controller.
@@ -111,7 +113,8 @@ with st.container(key="panel_limits"):
 - PCU values are simplified prototype values and can be changed:
 """)
     st.dataframe(pd.DataFrame([C.PCU], index=["PCU"]).rename(columns=C.KIND_LABEL), width="stretch")
-    st.subheader("From prototype to a real junction", anchor=False)
+
+with ui.section("pilot", "From prototype to a real junction"):
     st.markdown("""
 1. Record counts, queues and signal timings at one junction, and calibrate the simulator with them.
 2. Run SignalSense in shadow mode: it recommends, and the existing signal stays in control.

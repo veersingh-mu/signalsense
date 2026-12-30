@@ -25,6 +25,20 @@ pip install -r requirements-sumo.txt
 
 Restart the app and choose **SUMO via TraCI** under Simulator on the Live Junction page. SUMO then moves every vehicle, and SignalSense reads the queues and sets the signals through TraCI. Without SUMO, or if it stops responding, the app uses its built-in simulator.
 
+## Change the interface (optional)
+
+The status row, metric cards, score bars, alerts and tables use [Astryx](https://github.com/meta/astryx), an open source design system (MIT). Their source is in `frontend/`, and the built files in `components/panels/` are included, so Node.js is needed only to change them:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+The line drawing on How It Works is made with [Hairline](https://github.com/lucasmarkes/hairline) (MIT). Its source is `components/crossroads/crossroads.js` and needs no build step.
+
+The split-flap digits on the clock and the results board are adapted from [Split Flap Text](https://21st.dev/@kokonutd/components/kokonut-split-flap-text) by Kokonut UI (MIT), found on [21st.dev](https://21st.dev). Their source is `frontend/flap.jsx`.
+
 ## Test it
 
 ```bash

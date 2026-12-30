@@ -7,6 +7,18 @@ import streamlit.components.v1 as components
 HERE = Path(__file__).parent
 junction_view = components.declare_component("junction", path=str(HERE / "junction"))
 
+# A line drawing of a junction made with Hairline: the road under the pointer gets the green.
+crossroads = components.declare_component("crossroads", path=str(HERE / "crossroads"))
+
+# Panels made with the Astryx design system. The source is in frontend/.
+_panels = components.declare_component("panels", path=str(HERE / "panels"))
+TOKENS = (HERE / "panels" / "tokens.css").read_text(encoding="utf-8")
+
+
+def panel(kind: str, key: str, **props) -> None:
+    _panels(kind=kind, key=key, default=None, **props)
+
+
 # st.plotly_chart rebuilds a chart whenever its data changes. Live charts use the plotly.js
 # file bundled with the Python package and update in place, which also works offline.
 _library = HERE / "live_chart" / "plotly.min.js"

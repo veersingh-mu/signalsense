@@ -4,7 +4,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from components import junction_view, live_chart
+from components import junction_view, live_chart, panel
 from engine import config as C
 from engine import sumo_adapter
 from services import external
@@ -65,15 +65,16 @@ def place_line(name):
 def difference(fixed, adaptive, unit, more_is_better=False):
     d = adaptive - fixed
     if abs(d) < 0.05:
-        return "same"
+        return "Same"
     better = (d > 0) == more_is_better
-    return f"<b>{abs(d):.{0 if unit == '' else 1}f}{unit} {'more' if d > 0 else 'less'}</b>{'' if better else ' (worse)'}"
+    return f"{abs(d):.{0 if unit == '' else 1}f}{unit} {'more' if d > 0 else 'less'}{'' if better else ' (worse)'}"
 
 
 def metric_strip(f, a):
     def cell(name, x, y, unit, digits=1, more=False):
-        return name, f"{y:.{digits}f}{unit}", f"Fixed {x:.{digits}f}{unit}, {difference(x, y, unit, more)}"
-    ui.strip([
+        return {"name": name, "value": f"{y:.{digits}f}", "unit": unit.strip(), "baseline": f"{x:.{digits}f}{unit}",
+                "change": difference(x, y, unit, more)}
+    panel("metrics", "metrics", items=[
         cell("Average wait", f.avg_wait, a.avg_wait, " s"),
         cell("Average queue", f.queue_pcu, a.queue_pcu, " PCU"),
         cell("Vehicles cleared", f.throughput, a.throughput, "", 0, True),
@@ -110,49 +111,52 @@ def live():
     fixed, adaptive = run["fixed"], run["adaptive"]
     ctrl, done = adaptive.controller, state.finished(run)
     progress = "Completed" if done else "Running" if run["running"] else "Paused" if fixed.t else "Ready"
-    st.html(f'<div class="status"><span>Simulation time <b>{fixed.t // 60:02d}:{fixed.t % 60:02d}</b> of '
-            f'{run["duration"] // 60:02d}:{run["duration"] % 60:02d}</span><span>{progress}</span>'
-            f'<span class="pill {ctrl.mode}">{STATUS[ctrl.mode]}</span><span>Seed {run["seed"]}</span>'
-            f'<span>{SIMULATORS[run["simulator"]]}</span></div>')
+    panel("status", "status", time=f"{fixed.t // 60:02d}:{fixed.t % 60:02d}", progress=progress, mode=ctrl.mode,
+          duration=f"{run['duration'] // 60:02d}:{run['duration'] % 60:02d}", mode_label=STATUS[ctrl.mode],
+          details=[f"Seed {run['seed']}", SIMULATORS[run["simulator"]]])
     controls(run)
     fm, am = fixed.metrics(), adaptive.metrics()
     if run["notice"]:
-        st.warning(run["notice"], icon=":material/info:")
+        panel("message", "notice", status="warning", title=run["notice"])
     if run["demo"]:
-        st.info(run["demo"]["caption"], icon=":material/slideshow:")
+        panel("message", "demo", status="info", title=run["demo"]["caption"])
         if run["demo"].get("done"):
             st.page_link(st.session_state.pages["evidence"], label="See the evidence across all scenarios", icon=":material/query_stats:")
     elif done:
         change = f"{abs(1 - am.avg_wait / fm.avg_wait):.0%} {'lower' if am.avg_wait < fm.avg_wait else 'higher'}" if fm.avg_wait else "the same"
-        st.success(f"Run complete. SignalSense average wait was {am.avg_wait:.1f} s against {fm.avg_wait:.1f} s for fixed timing, {change}.")
-    junction_view(run_id=run["id"], frames=run["frames"], speed=run["speed"], running=run["running"],
-                  key="junction", default=None)
-    metric_strip(fm, am)
+        panel("message", "complete", status="success",
+              title=f"Run complete. SignalSense average wait was {am.avg_wait:.1f} s against {fm.avg_wait:.1f} s for fixed timing, {change}.")
+    roads, board = st.columns([2.05, 1])
+    with roads:
+        junction_view(run_id=run["id"], frames=run["frames"], speed=run["speed"], running=run["running"],
+                      key="junction", default=None)
+    with board:
+        metric_strip(fm, am)
     if am.ambulance_wait is not None:
         st.caption(f"Ambulance stopped time: {fm.ambulance_wait:.0f} s under fixed timing, {am.ambulance_wait:.0f} s under "
                    "SignalSense (average per ambulance, including any still queued).")
 
     left, right = st.columns(2)
-    with left.container(key="panel_why"):
+    with left.container(key="panel_why", height="stretch"):
         st.subheader("Why this signal?", anchor=False)
         last = adaptive.decisions[-1] if adaptive.decisions else None
-        st.html(f'<div class="reason">{last.reason if last else "North starts green. The first decision comes after the minimum green."}</div>')
-        ui.score_bars(C.PHASES, ctrl.scores, adaptive.phase)
-        st.caption("Current phase in bold. The controller switches when another score leads by more than "
+        ui.scores(C.PHASES, ctrl.scores, adaptive.phase,
+                  last.reason if last else "North starts green. The first decision comes after the minimum green.")
+        st.caption("The controller switches when another score leads by more than "
                    f"{C.SWITCH_MARGIN}, the green runs out of traffic, or a safety rule applies.")
-    with right.container(key="panel_demand"):
+    with right.container(key="panel_demand", height="stretch"):
         st.subheader("Queue and predicted demand", anchor=False)
         predicted = ctrl.forecaster.display_forecast()
         fig = go.Figure([
-            go.Bar(name="Queued now", x=C.APPROACHES, y=[adaptive.queue_pcu(a) for a in range(4)], marker_color="#1F5FBF"),
-            go.Bar(name="Predicted in next 15 s", x=C.APPROACHES, y=predicted, marker_color="#9DB9E2")])
+            go.Bar(name="Queued now", x=C.APPROACHES, y=[adaptive.queue_pcu(a) for a in range(4)], marker_color=ui.LIVE),
+            go.Bar(name="Predicted in next 15 s", x=C.APPROACHES, y=predicted, marker_color=ui.SOFT)])
         top = max(10, *(adaptive.queue_pcu(a) for a in range(4)))
         ui.style(fig, 250, "PCU").update_yaxes(range=[0, top * 1.1])
         live_chart(fig, "demand_chart")
         if ctrl.forecaster.model is None:
-            st.caption("Using moving-average forecast.")
+            st.caption("Using the moving-average forecast")
         else:
-            st.caption("ML forecast shown." + (" The signal itself uses the moving-average forecast; see How It Works."
+            st.caption("ML forecast shown" + (". The signal itself uses the moving-average forecast; see How It Works."
                                                if ctrl.forecaster.control == "ewma" else ""))
     with st.container(key="panel_history"):
         st.subheader("Total queue over time", anchor=False)
@@ -162,7 +166,7 @@ def live():
             ui.style(fig, 240, "PCU", "Minutes").update_xaxes(range=[0, run["duration"] / 60])
             live_chart(fig, "history_chart")
         else:
-            st.caption("Press Start to see the queue build and clear.")
+            st.caption("Press Start to see the queue build and clear")
     decision_log(run)
 
 
@@ -174,7 +178,7 @@ def decision_log(run):
         kinds = ["score", "gap_out", "max_green", "fairness", "pedestrian", "emergency", "fallback"]
         chosen = pick.multiselect("Filter by trigger", kinds, format_func=lambda k: k.replace("_", " ").capitalize(), key="log_filter")
         if not rows:
-            st.caption("No decisions yet.")
+            st.caption("No decisions yet")
             return
         df = pd.DataFrame(rows)
         full = pd.concat([df.drop(columns="scores"), pd.DataFrame(list(df["scores"])).add_prefix("score_")], axis=1)
@@ -182,10 +186,10 @@ def decision_log(run):
                             icon=":material/download:", width="stretch")
         shown = df[df.trigger.isin(chosen)] if chosen else df
         shown = shown.tail(10).iloc[::-1]
-        st.dataframe(pd.DataFrame({
+        ui.table(pd.DataFrame({
             "Time (s)": shown.t, "From": shown.from_phase, "To": shown.to_phase,
             "Trigger": shown.trigger.str.replace("_", " ").str.capitalize(), "Reason": shown.reason}),
-            hide_index=True, width="stretch", column_config={"Reason": st.column_config.TextColumn(width="large")})
+            "log", wide="Reason", lamps=("Trigger", {"Emergency": "#C62828", "Fallback": "#F4B52B", "Pedestrian": "#7A3FB0", "Fairness": "#0A0D13"}))
 
 
 run = state.current()
