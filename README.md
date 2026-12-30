@@ -68,7 +68,7 @@ Run them in this order: the evidence uses whichever forecast the first script fi
 | `views/` | The four pages and the live-run state |
 | `components/junction/` | Animated canvas in plain JavaScript |
 | `components/live_chart/` | Plotly charts that update in place during a live run |
-| `services/` | Weather, air quality and road speed (context only) |
+| `services/` | Weather, air quality and road speed (context only)|
 | `data/` | Trained model and saved results |
 
 The loop is Sense, Guard, Score, Actuate, repeated every simulated second.
