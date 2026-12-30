@@ -96,3 +96,15 @@ def test_app_recovers_when_sumo_dies_mid_run(session):
     assert not first["adaptive"].close.alive
     state.advance(second)
     assert second["fixed"].t > 0
+
+
+def test_sumo_that_cannot_start_is_not_offered(monkeypatch, tmp_path):
+    pytest.importorskip("traci")
+    broken = tmp_path / "sumo.exe"
+    broken.write_bytes(b"not a program")
+    monkeypatch.setattr(sumo_adapter, "sumo_binary", lambda: str(broken))
+    sumo_adapter.available.cache_clear()
+    try:
+        assert not sumo_adapter.available()
+    finally:
+        sumo_adapter.available.cache_clear()

@@ -44,7 +44,13 @@ def available() -> bool:
         import traci  # noqa: F401
     except ImportError:
         return False
-    return NET.exists() and sumo_binary() is not None
+    binary = sumo_binary()
+    if not NET.exists() or not binary:
+        return False
+    try:        # an installed SUMO can still fail to start, for example when a system library is missing
+        return subprocess.run([binary, "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def _shutdown(connection, process) -> None:
