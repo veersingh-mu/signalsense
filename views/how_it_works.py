@@ -1,0 +1,120 @@
+import json
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from engine import config as C
+from engine.bandit import BANDIT_FILE
+from engine.controllers import ped_score, vehicle_score
+from engine.predictor import DATA, model_metrics
+from views import ui
+
+st.title("How It Works", anchor=False)
+st.markdown("SignalSense repeats four steps every simulated second.")
+st.html("""<div class="flow">
+<div><b>Sense</b>Queue, longest wait, predicted arrivals, waiting pedestrians and sensor health.</div>
+<div><b>Guard</b>Check sensor failure, ambulances, pedestrian wait and starved approaches first.</div>
+<div><b>Score</b>Give each phase a score from its queue, wait and pedestrian demand.</div>
+<div><b>Actuate</b>Hold green, or switch through amber and all-red.</div></div>
+<div class="loop">Feedback: the new signal changes the queues, which are sensed again one second later</div>""")
+
+with st.container(key="panel_score"):
+    st.subheader("Try the score", anchor=False)
+    st.latex(r"S = a\,Q + b\,W + c\,P")
+    a, b = st.columns(2)
+    with a:
+        st.markdown("**North approach**")
+        q = st.slider("Queue (PCU)", 0, 60, 18)
+        p = st.slider("Predicted in next 15 s (PCU)", 0, 15, 4)
+        w = st.slider("Longest wait (s)", 0, 180, 64)
+        v = vehicle_score(q, p, w)
+        st.markdown(f"{C.A_QUEUE} × min(({q} + {p}) / {C.QUEUE_NORM_PCU}, 1) + {C.B_WAIT} × min({w} / {C.WAIT_NORM_S}, 1) = **{v:.2f}**")
+    with b:
+        st.markdown("**Pedestrians**")
+        n = st.slider("Pedestrians waiting", 0, 60, 12)
+        pw = st.slider("Longest pedestrian wait (s)", 0, 180, 45)
+        s = ped_score(n, pw)
+        st.markdown(f"{C.C_PED} × min(0.5 × {n} / {C.PED_COUNT_NORM} + 0.5 × {pw} / {C.PED_WAIT_NORM_S}, 1) = **{s:.2f}**")
+        higher, gap = ("North", v - s) if v >= s else ("Pedestrians", s - v)
+        st.markdown(f"{higher} leads by {gap:.2f}. A lead must exceed {C.SWITCH_MARGIN} to interrupt a green that still has traffic. "
+                    "Once the current approach is clear, the highest score goes next.")
+
+with st.container(key="panel_safety"):
+    st.subheader("Safety rules", anchor=False)
+    st.markdown(f"""
+- Only one approach has green at a time, and no vehicle is released while pedestrians cross.
+- Every vehicle green is followed by {C.AMBER_S} s of amber and {C.ALL_RED_S} s of all-red. Nothing shortens these, including an ambulance.
+- Every vehicle green lasts at least {C.MIN_GREEN} s.
+- Pedestrians get {C.PED_PHASE_S} s: {C.PED_WALK_S} s to start and {C.PED_PHASE_S - C.PED_WALK_S} s to finish crossing.
+- After {C.PED_WAIT_LIMIT} s of pedestrian waiting, or {C.STARVATION_LIMIT} s without green for a queued approach, that phase is served next.
+- If any sensor fails, the signal uses fixed timing until data has been healthy for {C.SENSOR_RECOVERY} s. Automatic ambulance priority is off during this time.
+
+The wait limits are triggers, not guarantees: the minimum green and clearance still have to finish first.
+""")
+
+with st.container(key="panel_ml"):
+    st.subheader("Demand prediction", anchor=False)
+    m = model_metrics()
+    if not m:
+        st.info("The model has not been trained. SignalSense is using its moving-average forecast.")
+    else:
+        left, right = st.columns(2)
+        with left:
+            better = m["mae_model"] < m["mae_repeat_last_window"]
+            st.markdown(f"""
+A gradient-boosting model predicts how many PCU will arrive on each approach in the next {C.PREDICT_HORIZON} s.
+
+- **Average error of the model:** {m['mae_model']:.2f} PCU
+- **Average error of repeating the last 15 s:** {m['mae_repeat_last_window']:.2f} PCU
+- **Tested on:** {m['test_rows']:,} predictions from seeds the model never saw
+
+The model is {'more' if better else 'less'} accurate than the simple baseline. Arrivals are random, so some error always remains.
+
+**Inputs:** arrivals in each of the last four 15 s windows, the 60 s mean, the approach, and time since the start.
+""")
+            e, l = m["control_wait_s"]["ewma"], m["control_wait_s"]["ml"]
+            st.markdown(f"**Which forecast runs the signal?** In separate test runs, average wait was {l:.1f} s with the ML forecast and {e:.1f} s with a "
+                        f"moving average. The signal therefore uses the **{'ML forecast' if m['control_forecast'] == 'ml' else 'moving average'}**"
+                        + (", and the ML forecast is shown as a prediction only." if m["control_forecast"] == "ewma" else "."))
+        with right:
+            top = max(m["sample_actual"] + m["sample_predicted"])
+            fig = go.Figure([go.Scatter(x=m["sample_predicted"], y=m["sample_actual"], mode="markers", name="Test prediction",
+                                        marker=dict(color="#1F5FBF", size=6, opacity=.5)),
+                             go.Scatter(x=[0, top], y=[0, top], mode="lines", name="Perfect prediction", line=dict(color="#8A94A6", dash="dash"))])
+            ui.chart(ui.style(fig, 360, "Actual PCU", "Predicted PCU").update_layout(hovermode="closest"), "ml_chart")
+
+path = DATA / BANDIT_FILE
+if path.exists():
+    r = json.loads(path.read_text())
+    with st.container(key="panel_lab"):
+        st.subheader("Learning lab", anchor=False)
+        st.markdown("A bandit-based reinforcement learning experiment. Over 40 episodes it tries 12 combinations of queue weight, wait weight "
+                    "and switch margin, and favours the ones that give less waiting. It cannot change the safety rules. These runs use the moving-average forecast.")
+        h = pd.DataFrame(r["history"])
+        fig = go.Figure([go.Scatter(x=h.episode, y=h.reward, mode="markers", name="Episode reward", marker=dict(color="#9DB9E2", size=8)),
+                         go.Scatter(x=h.episode, y=h.reward.rolling(8, min_periods=1).mean(), mode="lines", name="8-episode average", line=dict(color="#1F5FBF", width=2.5))])
+        ui.style(fig, 280, "Reward (closer to 0 is better)", "Episode").update_yaxes(rangemode="normal")
+        ui.chart(fig, "bandit_chart")
+        x, a, b = r["weights"], r["test_reward_learned"], r["test_reward_default"]
+        verdict = "better than" if a > b + 1 else "worse than" if a < b - 1 else "about the same as"
+        st.markdown(f"It chose queue weight {x['queue']}, wait weight {x['wait']} and margin {x['margin']}. On 20 unseen seeds its reward was {a:.1f}, "
+                    f"{verdict} the default settings at {b:.1f}. The live signal keeps the default settings.")
+
+with st.container(key="panel_limits"):
+    st.subheader("Assumptions and limits", anchor=False)
+    st.markdown("""
+- Traffic, sensors and the junction are simulated. No real junction data has been used.
+- Traffic runs in two lanes per approach. Real two-wheelers filter between vehicles, which would change discharge rates.
+- An ambulance waits in its queue; other vehicles do not pull aside.
+- PCU values are simplified prototype values and can be changed:
+""")
+    st.dataframe(pd.DataFrame([C.PCU], index=["PCU"]).rename(columns=C.KIND_LABEL), width="stretch")
+    st.subheader("From prototype to a real junction", anchor=False)
+    st.markdown("""
+1. Record counts, queues and signal timings at one junction, and calibrate the simulator with them.
+2. Run SignalSense in shadow mode: it recommends, and the existing signal stays in control.
+3. Have traffic engineers and police review the logged decisions and safety timings.
+4. Pilot with a certified signal controller that enforces clearance independently.
+5. Later, link neighbouring junctions for green waves. This prototype covers one junction only.
+""")

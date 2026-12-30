@@ -1,0 +1,20 @@
+import streamlit as st
+
+from views import state, ui
+
+st.set_page_config(page_title="SignalSense", page_icon=":material/traffic:", layout="wide")
+ui.global_css()
+
+PAGES = {
+    "live": st.Page("views/live.py", title="Live Junction", icon=":material/traffic:", default=True),
+    "evidence": st.Page("views/evidence.py", title="Evidence", icon=":material/query_stats:"),
+    "scenarios": st.Page("views/scenarios.py", title="Scenarios", icon=":material/tune:"),
+    "how": st.Page("views/how_it_works.py", title="How It Works", icon=":material/account_tree:"),
+}
+st.session_state.pages = PAGES
+page = st.navigation(list(PAGES.values()), position="top")
+if page.title != "Live Junction":
+    state.pause()
+page.run()
+st.caption("Results are simulated. The controller needs calibration with real junction data before any deployment. "
+           "Team BYTEFORCE, Incursion 2027.")

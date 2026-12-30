@@ -1,0 +1,70 @@
+# SignalSense
+
+An adaptive traffic signal for Indian junctions, by team BYTEFORCE for Incursion 2027 (Sector 5: Survival City).
+
+Fixed signals give the same green time whether a road is empty or full. SignalSense measures queues and waiting time, predicts arrivals, and decides every second which approach should go next. The app runs it beside a fixed signal facing exactly the same traffic.
+
+## Run it
+
+Python 3.11 is recommended.
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py --server.port 5000 --server.address 0.0.0.0 --server.headless true
+```
+
+No login, API key or SUMO installation is needed. For live road speed, set `TOMTOM_API_KEY` in the environment (Replit Secrets).
+
+## Test it
+
+```bash
+pytest
+```
+
+## Regenerate the data
+
+```bash
+python scripts/train_model.py     # demand model and its test error
+python scripts/run_evidence.py    # 5 scenarios x 3 controllers x 20 seeds
+python scripts/train_bandit.py    # learning lab
+```
+
+Run them in this order: the evidence uses whichever forecast the first script finds better.
+
+## Architecture
+
+| Folder | Purpose |
+|---|---|
+| `engine/` | Simulation, controllers, prediction and metrics. No Streamlit code. |
+| `views/` | The four pages and the live-run state |
+| `components/junction/` | Animated canvas in plain JavaScript |
+| `components/live_chart/` | Plotly charts that update in place during a live run |
+| `services/` | Weather, air quality and road speed (context only) |
+| `data/` | Trained model and saved results |
+
+The loop is Sense, Guard, Score, Actuate, repeated every simulated second.
+
+```text
+vehicle score    = 0.5 x min((queue + predicted 15 s arrivals) / 40, 1) + 0.3 x min(longest wait / 90, 1)
+pedestrian score = 0.3 x min(0.5 x count / 20 + 0.5 x longest wait / 60, 1)
+```
+
+Guards come before the score: sensor failure, ambulance, pedestrian wait (120 s), then starved approaches (180 s). Amber (3 s) and all-red (2 s) are never shortened. All constants are in `engine/config.py`.
+
+## Assumptions and limits
+
+- Traffic, sensors and junction layout are simulated. Results need calibration with real junction data.
+- PCU values, idle fuel rates and CO2 factors are simplified and configurable.
+- Two lanes per approach; two-wheelers do not filter between vehicles.
+- Ambulances wait in their queue, and automatic priority is off during sensor fallback.
+- The wait limits trigger a change; they do not guarantee a maximum wait.
+- One junction only. Green waves across junctions are future work.
+- The SUMO/TraCI adapter is not built. The app uses its own Python simulator.
+
+## 90-second demo
+
+1. Open **Live Junction** and press **Run guided demo**. Both signals get the same traffic.
+2. At 3:00, compare the queues.
+3. At 5:00, an ambulance arrives from the South at both junctions. Point out the red outline and the stated reason.
+4. At 6:30, the East sensor fails. SignalSense returns to fixed timing, then recovers.
+5. At 8:00 the run pauses with the comparison. Open **Evidence** for all five scenarios.

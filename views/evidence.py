@@ -1,0 +1,99 @@
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from engine import config as C
+from engine.predictor import best_control
+from engine.runner import EVIDENCE_PATH, run
+from views import ui
+
+NAMES = {s.id: s.name for s in C.SCENARIOS.values()}
+METRICS = {"avg_wait": "Average wait (s)", "queue_pcu": "Average queue (PCU)", "throughput": "Vehicles cleared",
+           "max_wait": "Longest wait (s)", "ped_wait": "Pedestrian wait (s)"}
+
+
+def experiment(seeds):
+    jobs = [(s, k, seed) for s in C.SCENARIOS.values() for k in C.CONTROLLERS for seed in C.EVIDENCE_SEEDS[:seeds]]
+    bar, rows = st.progress(0.0, "Running matched simulations"), []
+    for i, (s, k, seed) in enumerate(jobs, 1):
+        rows.append(run(s, k, seed, forecast=best_control()).row())
+        bar.progress(i / len(jobs), f"Running matched simulations: {i} of {len(jobs)}")
+    bar.empty()
+    return pd.DataFrame(rows)
+
+
+st.title("Evidence", anchor=False)
+st.markdown("Every controller faces exactly the same vehicles and pedestrians for each scenario and seed.")
+with st.container(key="panel_run"):
+    a, b, c = st.columns([1.4, 1.2, 3], vertical_alignment="bottom")
+    seeds = a.segmented_control("Seeds per scenario", [5, 10, 20], default=5) or 5
+    if b.button("Run again", icon=":material/replay:", width="stretch"):
+        st.session_state.evidence = experiment(seeds)
+if "evidence" in st.session_state:
+    df = st.session_state.evidence
+elif EVIDENCE_PATH.exists():
+    df = pd.read_csv(EVIDENCE_PATH)
+else:
+    st.info("No saved results yet. Choose the number of seeds and press Run again.")
+    st.stop()
+c.download_button("Download CSV", df.to_csv(index=False), "signalsense_evidence.csv", "text/csv", icon=":material/download:")
+
+mean = df.groupby(["scenario", "controller"])[list(METRICS) + ["idle_fuel_l", "co2_kg"]].mean()
+order = list(C.SCENARIOS)
+wait = mean["avg_wait"].unstack().loc[order]
+wins, wins_tuned = int((wait.adaptive < wait.fixed).sum()), int((wait.adaptive < wait.tuned).sum())
+st.header(f"Adaptive cut average wait in {wins} of {len(order)} scenarios against Fixed, and in {wins_tuned} of {len(order)} "
+          "against Tuned fixed.", anchor=False)
+
+with st.container(key="panel_wait"):
+    st.subheader("Average wait by scenario", anchor=False)
+    fig = go.Figure([go.Bar(name=label, x=[NAMES[s] for s in order], y=wait[k], marker_color=ui.COLOURS[label],
+                            text=wait[k].round(0).astype(int), textposition="outside", cliponaxis=False)
+                     for k, label in C.CONTROLLERS.items()])
+    ui.chart(ui.style(fig, 340, "Seconds"), "wait_chart")
+    st.caption(f"Mean of {df.seed.nunique()} seeds. Tuned fixed sets its green times from the scenario's true average demand, "
+               "which a real fixed plan would only know approximately.")
+
+with st.container(key="panel_seeds"):
+    st.subheader("Every run, seed by seed", anchor=False)
+    fig = go.Figure()
+    for i, (k, label) in enumerate(C.CONTROLLERS.items()):
+        part = df[df.controller == k]
+        x = [order.index(s) + (i - 1) * .24 + ((seed * 7) % 10 - 4.5) * .012 for s, seed in zip(part.scenario, part.seed)]
+        fig.add_scatter(name=label, x=x, y=part.avg_wait, mode="markers", marker=dict(color=ui.COLOURS[label], size=7, opacity=.75),
+                        customdata=part.seed, hovertemplate="Seed %{customdata}: %{y:.1f} s")
+    ui.style(fig, 320, "Average wait (s)").update_layout(hovermode="closest")
+    fig.update_xaxes(tickvals=list(range(len(order))), ticktext=[NAMES[s] for s in order])
+    ui.chart(fig, "seed_chart")
+
+with st.container(key="panel_table"):
+    st.subheader("All measures", anchor=False)
+    table = mean[list(METRICS)].reset_index()
+    table["scenario"] = pd.Categorical(table.scenario, order, ordered=True)
+    table["controller"] = pd.Categorical(table.controller.map(C.CONTROLLERS), list(C.CONTROLLERS.values()), ordered=True)
+    table = table.sort_values(["scenario", "controller"])
+    table["scenario"] = table.scenario.astype(str).map(NAMES)
+    st.dataframe(table.rename(columns={"scenario": "Scenario", "controller": "Controller", **METRICS}), hide_index=True, width="stretch",
+                 height=35 * 16 + 3, column_config={v: st.column_config.NumberColumn(format="%.1f") for v in METRICS.values()})
+    trade = []
+    for s in order:
+        for m, label in METRICS.items():
+            for other in ("fixed", "tuned"):
+                x, y = mean.loc[(s, "adaptive"), m], mean.loc[(s, other), m]
+                if (y - x if m == "throughput" else x - y) > 0.05:
+                    trade.append(f"- **Trade-off, {NAMES[s]}:** {label[0].lower() + label[1:]} is {x:.1f} with Adaptive and {y:.1f} with {C.CONTROLLERS[other]}.")
+    st.markdown("\n".join(trade) if trade else "Adaptive was not worse than either baseline on any measure in these runs.")
+
+with st.container(key="panel_fuel"):
+    st.subheader("Estimated idling fuel and CO2", anchor=False)
+    st.markdown("Estimate based on configurable assumptions, for one 15-minute run.")
+    saved = pd.DataFrame({"Scenario": [NAMES[s] for s in order]})
+    for other, label in (("fixed", "Fixed"), ("tuned", "Tuned fixed")):
+        for m, unit in (("idle_fuel_l", "Fuel saved (L)"), ("co2_kg", "CO2 saved (kg)")):
+            saved[f"{unit} vs {label}"] = [mean.loc[(s, other), m] - mean.loc[(s, "adaptive"), m] for s in order]
+    st.dataframe(saved, hide_index=True, width="stretch",
+                 column_config={k: st.column_config.NumberColumn(format="%.2f") for k in saved.columns[1:]})
+    with st.expander("Assumptions"):
+        st.dataframe(pd.DataFrame({"Vehicle": C.KIND_LABEL.values(), "Idle fuel (L per hour)": C.IDLE_L_PER_H.values(),
+                                   "CO2 (kg per L)": C.CO2_KG_PER_L.values()}), hide_index=True)
+        st.markdown("Every stopped second is counted as engine idling. Drivers who switch off, and fuel used in moving off, are not modelled.")

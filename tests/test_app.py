@@ -1,0 +1,75 @@
+"""Page-level checks with Streamlit's own test runner."""
+from pathlib import Path
+
+import pytest
+import requests
+from streamlit.testing.v1 import AppTest
+
+from views import state
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    def blocked(*_, **__):
+        raise requests.ConnectionError("blocked")
+    monkeypatch.setattr(requests, "get", blocked)
+
+
+def open_app():
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    assert not app.exception
+    return app
+
+
+def press(app, label):
+    next(b for b in app.button if b.label == label).click().run()
+    assert not app.exception
+
+
+def test_live_page_works_offline_and_buttons_act():
+    app = open_app()
+    press(app, "Start")
+    assert app.session_state.run["running"]
+    press(app, "Dispatch ambulance")
+    press(app, "Fail sensor")
+    run = app.session_state.run
+    run["last"] = 0
+    app.run()
+    for j in (run["fixed"], run["adaptive"]):
+        assert sum(v.kind == "ambulance" for v in j.vehicles) + len(j._pending) == 1
+    press(app, "Pause")
+    assert not app.session_state.run["running"]
+    press(app, "Reset")
+    assert app.session_state.run["fixed"].t == 0
+
+
+@pytest.mark.parametrize("page", ["evidence", "scenarios", "how_it_works"])
+def test_other_pages_render(page):
+    app = open_app()
+    app.switch_page(f"views/{page}.py").run()
+    assert not app.exception
+
+
+def test_evidence_can_be_regenerated():
+    app = open_app()
+    app.switch_page("views/evidence.py").run()
+    next(b for b in app.button if b.label == "Run again").click().run(timeout=90)
+    assert not app.exception
+    assert len(app.session_state.evidence) == 5 * 3 * 5
+
+
+def test_guided_demo_reaches_its_end(monkeypatch):
+    app = open_app()
+    press(app, "Run guided demo")
+    run, captions = app.session_state.run, []
+    while run["running"]:
+        run["last"] = -10 ** 9
+        state.advance(run)
+        if run["demo"]["caption"] not in captions[-1:]:
+            captions.append(run["demo"]["caption"])
+    print("\n".join(captions))
+    assert run["fixed"].t == 480 and run["demo"]["done"]
+    assert run["adaptive"].controller.mode == "adaptive"
+    assert len(captions) >= 6

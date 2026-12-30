@@ -1,0 +1,192 @@
+from dataclasses import asdict
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from components import junction_view, live_chart
+from engine import config as C
+from services import external
+from views import state, ui
+
+STATUS = {"adaptive": "Adaptive", "emergency": "Emergency priority", "fallback": "Sensor fallback"}
+
+
+def set_running(value):
+    state.current()["running"] = value
+
+
+def reset():
+    run = state.current()
+    state.new_run(run["scenario"], run["seed"], run["duration"])
+
+
+def run_again():
+    run = state.current()
+    state.new_run(run["scenario"], run["seed"], run["duration"], running=True)
+
+
+def pick_scenario():
+    chosen = st.session_state.live_scenario
+    if chosen in C.SCENARIOS:
+        state.new_run(C.SCENARIOS[chosen])
+    elif "custom" in st.session_state:
+        state.new_run(**st.session_state.custom)
+
+
+def pick_speed():
+    if st.session_state.live_speed:
+        state.current()["speed"] = st.session_state.live_speed
+
+
+def start_demo():
+    state.new_run(C.SCENARIOS["unbalanced"], 101, running=True, speed=5, demo=True)
+    st.session_state.live_scenario = "unbalanced"
+    st.session_state.live_speed = 5
+
+
+def place_line(name):
+    weather, air, road = external.weather(name), external.air_quality(name), external.road_speed(name)
+    parts = [f"{weather['temperature']:.0f} °C, {weather['rain']:.1f} mm rain" if weather else "Weather: unavailable",
+             f"PM2.5 {air['pm2_5']:.0f} µg/m³, PM10 {air['pm10']:.0f} µg/m³" if air else "Air quality: unavailable"]
+    if road:
+        parts.append(f"road speed {road['current']:.0f} of {road['free']:.0f} km/h")
+    st.caption(f"{name} now: {'; '.join(parts)}. Location sets the weather context only. "
+               "Junction layout and traffic demand are simulated.")
+
+
+def difference(fixed, adaptive, unit, more_is_better=False):
+    d = adaptive - fixed
+    if abs(d) < 0.05:
+        return "same"
+    better = (d > 0) == more_is_better
+    return f"<b>{abs(d):.{0 if unit == '' else 1}f}{unit} {'more' if d > 0 else 'less'}</b>{'' if better else ' (worse)'}"
+
+
+def metric_strip(f, a):
+    def cell(name, x, y, unit, digits=1, more=False):
+        return name, f"{y:.{digits}f}{unit}", f"Fixed {x:.{digits}f}{unit}, {difference(x, y, unit, more)}"
+    ui.strip([
+        cell("Average wait", f.avg_wait, a.avg_wait, " s"),
+        cell("Average queue", f.queue_pcu, a.queue_pcu, " PCU"),
+        cell("Vehicles cleared", f.throughput, a.throughput, "", 0, True),
+        cell("Longest wait", f.max_wait, a.max_wait, " s", 0),
+        cell("Pedestrian wait", f.ped_wait, a.ped_wait, " s"),
+    ])
+
+
+def controls(run):
+    done = state.finished(run)
+    row = st.container(horizontal=True, vertical_alignment="bottom", gap="small")
+    if done:
+        row.button("Run again", icon=":material/replay:", type="primary", on_click=run_again)
+    elif run["running"]:
+        row.button("Pause", icon=":material/pause:", on_click=set_running, args=(False,))
+    else:
+        row.button("Start", icon=":material/play_arrow:", type="primary", on_click=set_running, args=(True,))
+    row.button("Reset", on_click=reset)
+    if "live_speed" not in st.session_state:
+        st.session_state.live_speed = run["speed"]
+    row.segmented_control("Speed", [1, 2, 5], format_func=lambda x: f"{x}x", key="live_speed", on_change=pick_speed)
+    side = row.selectbox("Approach", range(4), format_func=C.APPROACHES.__getitem__, index=2, width=130)
+    row.button("Dispatch ambulance", icon=":material/ambulance:", on_click=state.dispatch, args=(run, side), disabled=done)
+    row.button("Fail sensor", icon=":material/sensors_off:", on_click=run["adaptive"].fail_sensor, args=(side,),
+               disabled=done, help="Fails the chosen approach's sensor for 60 simulated seconds.")
+    row.button("Run guided demo", icon=":material/slideshow:", on_click=start_demo)
+
+
+@st.fragment(run_every=1.0)
+def live():
+    run = state.current()
+    state.advance(run)
+    fixed, adaptive = run["fixed"], run["adaptive"]
+    ctrl, done = adaptive.controller, state.finished(run)
+    progress = "Completed" if done else "Running" if run["running"] else "Paused" if fixed.t else "Ready"
+    st.html(f'<div class="status"><span>Simulation time <b>{fixed.t // 60:02d}:{fixed.t % 60:02d}</b> of '
+            f'{run["duration"] // 60:02d}:{run["duration"] % 60:02d}</span><span>{progress}</span>'
+            f'<span class="pill {ctrl.mode}">{STATUS[ctrl.mode]}</span><span>Seed {run["seed"]}</span></div>')
+    controls(run)
+    fm, am = fixed.metrics(), adaptive.metrics()
+    if run["demo"]:
+        st.info(run["demo"]["caption"], icon=":material/slideshow:")
+        if run["demo"].get("done"):
+            st.page_link(st.session_state.pages["evidence"], label="See the evidence across all scenarios", icon=":material/query_stats:")
+    elif done:
+        change = f"{abs(1 - am.avg_wait / fm.avg_wait):.0%} {'lower' if am.avg_wait < fm.avg_wait else 'higher'}" if fm.avg_wait else "the same"
+        st.success(f"Run complete. SignalSense average wait was {am.avg_wait:.1f} s against {fm.avg_wait:.1f} s for fixed timing, {change}.")
+    junction_view(run_id=run["id"], frames=run["frames"], speed=run["speed"], running=run["running"],
+                  key="junction", default=None)
+    metric_strip(fm, am)
+    if am.ambulance_wait is not None:
+        st.caption(f"Ambulance stopped time: {fm.ambulance_wait:.0f} s under fixed timing, {am.ambulance_wait:.0f} s under "
+                   "SignalSense (average per ambulance, including any still queued).")
+
+    left, right = st.columns(2)
+    with left.container(key="panel_why"):
+        st.subheader("Why this signal?", anchor=False)
+        last = adaptive.decisions[-1] if adaptive.decisions else None
+        st.html(f'<div class="reason">{last.reason if last else "North starts green. The first decision comes after the minimum green."}</div>')
+        ui.score_bars(C.PHASES, ctrl.scores, adaptive.phase)
+        st.caption("Current phase in bold. The controller switches when another score leads by more than "
+                   f"{C.SWITCH_MARGIN}, the green runs out of traffic, or a safety rule applies.")
+    with right.container(key="panel_demand"):
+        st.subheader("Queue and predicted demand", anchor=False)
+        predicted = ctrl.forecaster.display_forecast()
+        fig = go.Figure([
+            go.Bar(name="Queued now", x=C.APPROACHES, y=[adaptive.queue_pcu(a) for a in range(4)], marker_color="#1F5FBF"),
+            go.Bar(name="Predicted in next 15 s", x=C.APPROACHES, y=predicted, marker_color="#9DB9E2")])
+        top = max(10, *(adaptive.queue_pcu(a) for a in range(4)))
+        ui.style(fig, 250, "PCU").update_yaxes(range=[0, top * 1.1])
+        live_chart(fig, "demand_chart")
+        if ctrl.forecaster.model is None:
+            st.caption("Using moving-average forecast.")
+        else:
+            st.caption("ML forecast shown." + (" The signal itself uses the moving-average forecast; see How It Works."
+                                               if ctrl.forecaster.control == "ewma" else ""))
+    with st.container(key="panel_history"):
+        st.subheader("Total queue over time", anchor=False)
+        if fixed.queue_history:
+            fig = go.Figure([go.Scatter(name=n, x=[i / 60 for i in range(len(j.queue_history))], y=j.queue_history, mode="lines",
+                                        line=dict(color=ui.COLOURS[n], width=2.5)) for n, j in (("Fixed", fixed), ("Adaptive", adaptive))])
+            ui.style(fig, 240, "PCU", "Minutes").update_xaxes(range=[0, run["duration"] / 60])
+            live_chart(fig, "history_chart")
+        else:
+            st.caption("Press Start to see the queue build and clear.")
+    decision_log(run)
+
+
+def decision_log(run):
+    with st.container(key="panel_log"):
+        head, pick, get = st.columns([2, 3, 1.4], vertical_alignment="center")
+        head.subheader("Decision log", anchor=False)
+        rows = [asdict(d) for d in run["adaptive"].decisions]
+        kinds = ["score", "gap_out", "max_green", "fairness", "pedestrian", "emergency", "fallback"]
+        chosen = pick.multiselect("Filter by trigger", kinds, format_func=lambda k: k.replace("_", " ").capitalize(), key="log_filter")
+        if not rows:
+            st.caption("No decisions yet.")
+            return
+        df = pd.DataFrame(rows)
+        full = pd.concat([df.drop(columns="scores"), pd.DataFrame(list(df["scores"])).add_prefix("score_")], axis=1)
+        get.download_button("Download all", full.to_csv(index=False), "signalsense_decisions.csv", "text/csv",
+                            icon=":material/download:", width="stretch")
+        shown = df[df.trigger.isin(chosen)] if chosen else df
+        shown = shown.tail(10).iloc[::-1]
+        st.dataframe(pd.DataFrame({
+            "Time (s)": shown.t, "From": shown.from_phase, "To": shown.to_phase,
+            "Trigger": shown.trigger.str.replace("_", " ").str.capitalize(), "Reason": shown.reason}),
+            hide_index=True, width="stretch", column_config={"Reason": st.column_config.TextColumn(width="large")})
+
+
+run = state.current()
+title, place, scenario = st.columns([3, 1.6, 1.4], vertical_alignment="bottom")
+title.title("SignalSense", anchor=False)
+title.markdown("Two signals, the same traffic. One follows a timer, the other responds.")
+name = place.selectbox("Junction", list(C.JUNCTIONS), index=list(C.JUNCTIONS).index(st.session_state.get("place", list(C.JUNCTIONS)[0])))
+st.session_state.place = name
+options = list(C.SCENARIOS) + (["custom"] if "custom" in st.session_state else [])
+if "live_scenario" not in st.session_state:
+    st.session_state.live_scenario = run["scenario"].id
+scenario.selectbox("Scenario", options, key="live_scenario", on_change=pick_scenario,
+                   format_func=lambda s: C.SCENARIOS[s].name if s in C.SCENARIOS else "Custom")
+live()
+place_line(name)

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>body { margin: 0; background: #fff; overflow: hidden; }</style>
+<script src="plotly.min.js"></script>
+</head>
+<body><div id="chart"></div>
+<script>
+const post = (type, extra) => parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+let height = 0;
+window.addEventListener("message", ev => {
+  if (!ev.data || ev.data.type !== "streamlit:render") return;
+  const fig = JSON.parse(ev.data.args.figure);
+  // react() updates the existing chart, so a refresh never blanks it
+  Plotly.react("chart", fig.data, fig.layout, { displayModeBar: false, responsive: true });
+  if (fig.layout.height !== height) { height = fig.layout.height; post("streamlit:setFrameHeight", { height }); }
+});
+post("streamlit:componentReady", { apiVersion: 1 });
+</script>
+</body>
+</html>

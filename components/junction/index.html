@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "IBM Plex Sans", system-ui, sans-serif; color: #14213D; background: transparent; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { background: #fff; border: 1px solid #D9DFE7; border-radius: 8px; overflow: hidden; min-width: 0; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; min-height: 58px; }
+  .title { font-size: 16px; font-weight: 600; }
+  .state { font-size: 14px; color: #5B667A; text-align: right; font-variant-numeric: tabular-nums; }
+  canvas { display: block; width: 100%; aspect-ratio: 1.2; }
+  .note { padding: 8px 14px; font-size: 13px; color: #5B667A; min-height: 37px; }
+  .note.emergency { color: #B3261E; font-weight: 600; }
+  .note.fallback { color: #7A5200; font-weight: 600; }
+  @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="pair" id="pair">
+  <section class="panel"><div class="head"><div class="title">Fixed timing</div><div class="state"></div></div>
+    <canvas role="img" aria-label="Animated junction under fixed timing"></canvas><div class="note"></div></section>
+  <section class="panel"><div class="head"><div class="title">SignalSense adaptive</div><div class="state"></div></div>
+    <canvas role="img" aria-label="Animated junction under adaptive control"></canvas><div class="note"></div></section>
+</div>
+<script>
+"use strict";
+const post = (type, extra) => parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+const NAMES = ["North", "East", "South", "West", "Pedestrians"];
+// Travel direction of traffic arriving from each side (canvas y points down).
+const HEAD = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+const leftOf = ([x, y]) => [y, -x];           // India drives on the left
+const LANE = 4.2, HALF = LANE * 2, STOP = HALF + 7, VIEW = 64;   // metres
+const SIGNAL = { green: "#23A05A", amber: "#F0A81C", all_red: "#D93A3A" };
+const SHAPE = { two_wheeler: [3.1, 1.4], auto: [3.2, 1.7], car: [4.4, 2.0], bus: [10.5, 2.7], truck: [8.5, 2.6], ambulance: [5.5, 2.3] };
+const CAR_COLOURS = ["#7FA6C9", "#C9CED6", "#A98F78", "#8D9A86", "#B7848C"];
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const laneOffset = lane => (lane === 0 ? 1.5 : 0.5) * LANE;   // lane 0 is the kerb lane
+const add = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k];
+
+let runId = null, speed = 1, running = false, frames = [], clock = 0, last = 0;
+const views = [...document.querySelectorAll(".panel")].map((el, i) => ({
+  key: i ? "adaptive" : "fixed", canvas: el.querySelector("canvas"), state: el.querySelector(".state"),
+  note: el.querySelector(".note"), out: new Map(), walkers: [] }));
+
+function resetViews() { frames = []; for (const v of views) { v.out.clear(); v.walkers = []; } }
+
+function receive(args) {
+  if (args.run_id !== runId) { runId = args.run_id; resetViews(); }
+  speed = args.speed; running = args.running;
+  for (const f of args.frames) {
+    if (frames.length && f.t <= frames[frames.length - 1].t) continue;
+    for (const v of views) f[v.key].index = new Map(f[v.key].vehicles.map(r => [r[0], r]));
+    if (!frames.length) clock = f.t;
+    else for (const v of views) {
+      const s = f[v.key];
+      for (const r of s.released) v.out.set(r[0], { kind: r[1], a: r[2], lane: r[3], turn: r[4], at: f.t - 1, id: r[0] });
+      for (let i = 0; i < Math.min(s.served, 24); i++) v.walkers.push({ at: f.t - 1 + i % 6 * .35, side: (i + f.t) % 4, dir: i % 2, lat: (i * 37 % 10) / 10 });
+    }
+    frames.push(f);
+  }
+}
+
+function pathPoint(d, travelled) {
+  // Straight run to the box, a curve through it, then the exit arm.
+  const h = HEAD[d.a], l = leftOf(h), off = laneOffset(d.lane), start = add(add([0, 0], h, -STOP), l, off);
+  if (d.turn === "straight") return [add(start, h, travelled), h];
+  const n = d.turn === "left" ? l : [-l[0], -l[1]], side = d.turn === "left" ? -off : off;
+  const corner = add(add([0, 0], l, off), h, side);
+  const reach = d.turn === "left" ? Math.max(3, STOP + side) : HALF + 2;
+  const enter = add(corner, h, -reach), leave = add(corner, n, reach);
+  const lead = STOP + side - reach, curve = reach * 1.62;
+  if (travelled < lead) return [add(start, h, travelled), h];
+  const u = (travelled - lead) / curve;
+  if (u >= 1) return [add(leave, n, travelled - lead - curve), n];
+  const q = 1 - u;
+  const p = [0, 1].map(i => q * q * enter[i] + 2 * q * u * corner[i] + u * u * leave[i]);
+  const dir = [0, 1].map(i => q * (corner[i] - enter[i]) + u * (leave[i] - corner[i]));
+  const m = Math.hypot(...dir) || 1;
+  return [p, [dir[0] / m, dir[1] / m]];
+}
+
+function drawVehicle(c, kind, id, front, dir, now) {
+  const [len, wid] = SHAPE[kind];
+  c.save();
+  c.translate(front[0], front[1]);
+  c.rotate(Math.atan2(dir[1], dir[0]));
+  c.translate(-len, 0);
+  const box = (x, y, w, h, fill, r = .35) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+  if (kind === "two_wheeler") {
+    box(0, -.35, len, .7, "#E8EBF0", .3); box(.9, -wid / 2, 1.1, wid, ["#D9A15B", "#8FB3D9", "#C98B8B"][id % 3], .4);
+  } else if (kind === "auto") {
+    box(0, -wid / 2, len, wid, "#2F7D4F", .5); box(.3, -wid / 2, len * .62, wid, "#F2C53D", .4);
+  } else if (kind === "car") {
+    box(0, -wid / 2, len, wid, CAR_COLOURS[id % CAR_COLOURS.length], .6); box(1, -wid / 2 + .25, 2, wid - .5, "#39424F", .3);
+  } else if (kind === "bus") {
+    box(0, -wid / 2, len, wid, "#C4573A", .4); box(.6, -wid / 2 + .5, len - 1.8, wid - 1, "#E9DCCB", .3); box(len - .9, -wid / 2 + .3, .6, wid - .6, "#39424F", .2);
+  } else if (kind === "truck") {
+    box(0, -wid / 2, len - 2.3, wid, "#9A7B55", .2); box(len - 2, -wid / 2 + .1, 2, wid - .2, "#4E7490", .4);
+  } else {
+    box(0, -wid / 2, len, wid, "#FFFFFF", .4);
+    box(1.1, -.22, 1.5, .44, "#D01F1F", 0); box(1.63, -.75, .44, 1.5, "#D01F1F", 0);
+    const flash = calm.matches || Math.floor(now / 250) % 2;
+    box(3.6, -wid / 2 + .2, .6, wid / 2 - .2, flash ? "#D01F1F" : "#2D6BE0", .1); box(3.6, 0, .6, wid / 2 - .2, flash ? "#2D6BE0" : "#D01F1F", .1);
+  }
+  c.restore();
+}
+
+function label(c, text, x, y, size, align = "center", fill = "#14213D", back = "rgba(255,255,255,.93)") {
+  c.font = `600 ${size}px "IBM Plex Sans", system-ui, sans-serif`;
+  c.textAlign = "left"; c.textBaseline = "middle";
+  const w = c.measureText(text).width, p = size * .45;
+  const left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+  c.fillStyle = back; c.beginPath(); c.roundRect(left - p, y - size * .85, w + p * 2, size * 1.7, size * .35); c.fill();
+  c.fillStyle = fill; c.fillText(text, left, y + size * .04);
+}
+
+function draw(view, a, b, mix, now) {
+  const cv = view.canvas, box = cv.clientWidth, tall = cv.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  if (!box) return;
+  const cw = Math.round(box * dpr), ch = Math.round(tall * dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  const c = cv.getContext("2d"), px = box / (VIEW * 2);
+  const s = a[view.key], e = b[view.key];
+  c.setTransform(dpr * px, 0, 0, dpr * px, box * dpr / 2, tall * dpr / 2);
+  c.fillStyle = "#DDE5DC"; c.fillRect(-VIEW, -VIEW, VIEW * 2, VIEW * 2);
+  c.fillStyle = "#C9D0D6"; const kerb = HALF + 1.4;
+  c.fillRect(-kerb, -VIEW, kerb * 2, VIEW * 2); c.fillRect(-VIEW, -kerb, VIEW * 2, kerb * 2);
+  c.fillStyle = "#2B303A";
+  c.fillRect(-HALF, -VIEW, HALF * 2, VIEW * 2); c.fillRect(-VIEW, -HALF, VIEW * 2, HALF * 2);
+
+  for (let i = 0; i < 4; i++) {
+    const h = HEAD[i], l = leftOf(h), at = (back, side) => add(add([0, 0], h, -back), l, side);
+    const line = (p, q, w, colour, dash = []) => { c.strokeStyle = colour; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.stroke(); c.setLineDash([]); };
+    line(at(STOP, 0), at(VIEW, 0), .35, "#D9B84A");
+    line(at(STOP, LANE), at(VIEW, LANE), .22, "#AEB6C2", [3, 4]);
+    line(at(STOP, -LANE), at(VIEW, -LANE), .22, "#AEB6C2", [3, 4]);
+    line(at(STOP, 0), at(STOP, HALF), .7, "#FFFFFF");
+    for (let k = -HALF + .7; k < HALF; k += 1.7) line(at(HALF + 1.6, k + .3), at(HALF + 5, k + .3), .85, "#E8ECF1");
+    if (s.emergency === i) {
+      c.strokeStyle = "#B3261E"; c.lineWidth = 1; const p = at(STOP, -.2), q = at(VIEW - 1, HALF + .6);
+      c.strokeRect(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+    }
+  }
+
+  // Vehicles waiting at or approaching the stop line
+  for (const [id, r] of s.index) {
+    const nextRow = e.index.get(id), gone = !nextRow && view.out.has(id);
+    if (gone && a !== b) continue;            // drawn below on its path through the junction
+    const x = nextRow ? r[4] + (nextRow[4] - r[4]) * mix : r[4];
+    if (x > VIEW) continue;
+    const h = HEAD[r[2]], p = add(add([0, 0], h, -(STOP + x)), leftOf(h), laneOffset(r[3]));
+    drawVehicle(c, r[1], id, p, h, now);
+  }
+  for (const [id, d] of view.out) {
+    const age = clock - d.at;
+    if (age < 0) continue;
+    const travelled = age < 1 ? 7 * age * age * .5 + 1.5 * age : 5 + (age - 1) * 10;
+    if (travelled > VIEW + STOP + 14) { view.out.delete(id); continue; }
+    const [p, dir] = pathPoint(d, travelled);
+    drawVehicle(c, d.kind, id, p, dir, now);
+  }
+
+  // Pedestrians: waiting at the corners, then crossing on the zebra
+  c.fillStyle = "#6B3FA0";
+  const corner = HALF + 2.6, wait = Math.min(s.peds, 32);
+  for (let i = 0; i < wait; i++) {
+    const k = i % 4, n = Math.floor(i / 4), sx = k % 2 ? 1 : -1, sy = k > 1 ? 1 : -1;
+    c.beginPath(); c.arc(sx * (corner + n % 3 * 1.5), sy * (corner + Math.floor(n / 3) * 1.5), .6, 0, 7); c.fill();
+  }
+  view.walkers = view.walkers.filter(w => clock - w.at < 12.5);
+  for (const w of view.walkers) {
+    const u = (clock - w.at) / 12;
+    if (u < 0 || u > 1) continue;
+    const h = HEAD[w.side], across = (w.dir ? 1 : -1) * (HALF + 1) * (1 - 2 * u);
+    const p = add(add([0, 0], h, -(HALF + 2.2 + w.lat * 2.2)), leftOf(h), across);
+    c.fillStyle = "#FFFFFF"; c.beginPath(); c.arc(p[0], p[1], .95, 0, 7); c.fill();
+    c.fillStyle = "#6B3FA0"; c.beginPath(); c.arc(p[0], p[1], .7, 0, 7); c.fill();
+  }
+
+  // Signal heads and labels use CSS pixels so text stays readable at any size
+  c.setTransform(dpr, 0, 0, dpr, box * dpr / 2, tall * dpr / 2);
+  const font = Math.max(12, Math.min(14, box / 40));
+  for (let i = 0; i < 4; i++) {
+    const h = HEAD[i], l = leftOf(h), light = s.phase === i ? s.light : "all_red";
+    const p = add(add([0, 0], h, -(STOP + 1.5) * px), l, (HALF + 4.2) * px), r = Math.max(6, 2.3 * px);
+    c.fillStyle = "#14213D"; c.beginPath(); c.arc(p[0], p[1], r + 3, 0, 7); c.fill();
+    c.fillStyle = SIGNAL[light]; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill();
+    c.fillStyle = "#fff"; c.font = `600 ${r * 1.25}px system-ui`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(light === "green" ? "G" : light === "amber" ? "A" : "R", p[0], p[1] + .5);
+    const edge = tall / 2 - font * 1.6, q = s.sensor_ok[i] || view.key === "fixed" ? `${s.queue[i]} PCU` : "No sensor data";
+    const text = `${NAMES[i]}: ${q}`;
+    if (i === 0) label(c, text, -(HALF + 3) * px, -edge, font, "right");
+    if (i === 2) label(c, text, (HALF + 3) * px, edge, font, "left");
+    if (i === 1) label(c, text, box / 2 - 12, (HALF + 5) * px, font, "right");
+    if (i === 3) label(c, text, -box / 2 + 12, -(HALF + 5) * px, font, "left");
+  }
+  label(c, `Pedestrians waiting: ${s.peds}`, -box / 2 + 12, tall / 2 - font * 1.6, font, "left");
+
+  const name = NAMES[s.phase], timing = s.remaining === null ? `${s.elapsed} s elapsed` : `${s.remaining} s left`;
+  const text = s.light === "green" ? (s.phase === 4 ? `${s.walk ? "Walk" : "Finish crossing"}, ${timing}` : `${name} green, ${timing}`)
+    : s.light === "amber" ? `${name} amber` : "All red, clearing";
+  if (view.state.textContent !== text) view.state.textContent = text;
+  const note = s.mode === "fallback" ? "Sensor data unavailable. Using fixed timing."
+    : s.mode === "emergency" ? `Emergency priority for ${NAMES[s.emergency]}`
+    : view.key === "fixed" ? "Same green time every cycle, whatever the demand" : "Green time follows measured and predicted demand";
+  if (view.note.textContent !== note) { view.note.textContent = note; view.note.className = "note " + (["fallback", "emergency"].includes(s.mode) ? s.mode : ""); }
+}
+
+function tick(now) {
+  const dt = Math.min((now - last) / 1000, .25); last = now;
+  if (frames.length) {
+    const end = frames[frames.length - 1].t, lag = end - clock;
+    // Play one refresh behind the engine; speed up slightly if we fall behind.
+    clock = lag > speed * 6 ? end - speed : Math.min(end, clock + dt * speed * (lag > speed * 1.6 ? 1.35 : 1));
+    while (frames.length > 2 && frames[1].t <= clock) frames.shift();
+    const a = frames[0], b = frames[1] || a;
+    let mix = b === a ? 0 : Math.max(0, Math.min(1, (clock - a.t) / (b.t - a.t)));
+    if (calm.matches) mix = Math.floor(mix);
+    for (const v of views) draw(v, a, b, mix, now);
+  }
+  requestAnimationFrame(tick);
+}
+
+window.addEventListener("message", ev => { if (ev.data && ev.data.type === "streamlit:render") receive(ev.data.args); });
+let height = 0;
+new ResizeObserver(() => { const h = Math.ceil(document.getElementById("pair").getBoundingClientRect().height); if (h !== height) { height = h; post("streamlit:setFrameHeight", { height: h }); } }).observe(document.getElementById("pair"));
+post("streamlit:componentReady", { apiVersion: 1 });
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
