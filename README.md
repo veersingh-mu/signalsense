@@ -6,9 +6,9 @@ Fixed signals give the same green time whether a road is empty or full. SignalSe
 
 **Website:** [signalsense-byteforce.streamlit.app](https://signalsense-byteforce.streamlit.app/)
 
-**Video (2:39, with sound):** [watch the demo](https://github.com/veersingh-mu/signalsense/blob/main/docs/signalsense-demo.mp4)
+**Video (2:39, with sound):** [watch the demo](https://cdn.jsdelivr.net/gh/veersingh-mu/signalsense@0a735e2/docs/signalsense-demo.mp4)
 
-[![The same ambulance under fixed timing and under SignalSense](docs/signalsense-demo.jpg)](https://github.com/veersingh-mu/signalsense/blob/main/docs/signalsense-demo.mp4)
+[![The same ambulance under fixed timing and under SignalSense](docs/signalsense-demo.jpg)](https://cdn.jsdelivr.net/gh/veersingh-mu/signalsense@0a735e2/docs/signalsense-demo.mp4)
 
 All results in the video come from simulation.
 
