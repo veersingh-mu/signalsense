@@ -4,6 +4,14 @@ An adaptive traffic signal for Indian junctions, by team BYTEFORCE for Incursion
 
 Fixed signals give the same green time whether a road is empty or full. SignalSense measures queues and waiting time, predicts arrivals, and decides every second which approach should go next. The app runs it beside a fixed signal facing exactly the same traffic.
 
+**Website:** [signalsense-byteforce.streamlit.app](https://signalsense-byteforce.streamlit.app/)
+
+**Video (2:39, with sound):** [watch the demo](https://github.com/veersingh-mu/signalsense/blob/main/docs/signalsense-demo.mp4)
+
+[![The same ambulance under fixed timing and under SignalSense](docs/signalsense-demo.jpg)](https://github.com/veersingh-mu/signalsense/blob/main/docs/signalsense-demo.mp4)
+
+All results in the video come from simulation.
+
 ## Run it
 
 Python 3.11 is recommended.
@@ -70,6 +78,7 @@ Run them in this order: the evidence uses whichever forecast the first script fi
 | `components/live_chart/` | Plotly charts that update in place during a live run |
 | `services/` | Weather, air quality and road speed (context only)|
 | `data/` | Trained model and saved results |
+| `docs/` | Demo video and its preview picture |
 
 The loop is Sense, Guard, Score, Actuate, repeated every simulated second.
 
