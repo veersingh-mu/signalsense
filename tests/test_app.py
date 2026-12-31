@@ -47,11 +47,23 @@ def test_live_page_works_offline_and_buttons_act():
     assert app.session_state.run["fixed"].t == 0
 
 
-@pytest.mark.parametrize("page", ["camera", "corridor", "evidence", "scenarios", "how_it_works"])
+@pytest.mark.parametrize("page", ["camera", "corridor", "evidence", "scenarios", "how_it_works", "report"])
 def test_other_pages_render(page):
     app = open_app()
     app.switch_page(f"views/{page}.py").run()
     assert not app.exception
+
+
+def test_report_shows_the_latest_run():
+    app = open_app()
+    press(app, "Start")
+    run = app.session_state.run
+    while run["fixed"].t < 65:
+        run["last"] = -10 ** 9
+        state.advance(run)
+    app.switch_page("views/report.py").run()
+    assert not app.exception
+    assert any("first 1 min 5 s of traffic" in m.value for m in app.markdown)
 
 
 def test_evidence_can_be_regenerated():

@@ -42,11 +42,11 @@ def features(history: np.ndarray, t: int) -> np.ndarray:
 
 
 class Forecaster:
-    """`control` picks which forecast drives the signal: 'ewma' or 'ml'."""
+    """`control` picks which forecast drives the signal: 'ewma', 'ml' or, to measure what forecasting adds, 'none'."""
 
     def __init__(self, control: str = "ewma", use_model: bool = True):
         self.model = load_model() if use_model else None
-        self.control = control if self.model is not None else "ewma"
+        self.control = control if self.model is not None or control == "none" else "ewma"
         self.ewma = np.zeros(4)
         self.history = np.zeros((4, 60))
         self.ml = np.zeros(4)
@@ -62,10 +62,27 @@ class Forecaster:
         return [float(x) for x in H * self.ewma]
 
     def control_forecast(self) -> list[float]:
+        if self.control == "none":
+            return [0.0] * 4
         return [float(x) for x in self.ml] if self.control == "ml" else self.moving_average()
 
     def display_forecast(self) -> list[float]:
         return [float(x) for x in self.ml] if self.model is not None else self.moving_average()
+
+
+def replay_forecast(scenario: C.Scenario, seed: int = C.DEFAULT_SEED):
+    """One run in steps of the horizon: what was predicted for each step, and what then arrived. Both are (steps, 4 roads) in PCU."""
+    demand = generate(scenario, seed)
+    arrived = np.zeros((demand.duration, 4))
+    for v in demand.vehicles:
+        arrived[v.t, v.approach] += C.PCU[v.kind]
+    forecaster, predicted, actual = Forecaster(best_control()), [], []
+    for t in range(demand.duration - H):
+        forecaster.update(t, arrived[t])
+        if t % H == 0 and t:
+            predicted.append(forecaster.control_forecast())
+            actual.append(arrived[t + 1:t + 1 + H].sum(axis=0))
+    return np.array(predicted), np.array(actual)
 
 
 def training_rows(seeds):

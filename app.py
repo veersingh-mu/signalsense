@@ -12,6 +12,7 @@ PAGES = {
     "corridor": st.Page("views/corridor.py", title="Corridor", icon=":material/linear_scale:"),
     "scenarios": st.Page("views/scenarios.py", title="Scenarios", icon=":material/tune:"),
     "how": st.Page("views/how_it_works.py", title="How It Works", icon=":material/account_tree:"),
+    "report": st.Page("views/report.py", title="Report", icon=":material/summarize:"),
 }
 st.session_state.pages = PAGES
 page = st.navigation(list(PAGES.values()), position="top")

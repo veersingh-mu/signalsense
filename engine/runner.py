@@ -13,6 +13,7 @@ from .simulator import Junction
 
 EVIDENCE_PATH: Path = DATA / "evidence.csv"
 SUMO_EVIDENCE_PATH: Path = DATA / "evidence_sumo.csv"
+PREDICTION_PATH: Path = DATA / "prediction.csv"
 
 
 @dataclass(frozen=True)

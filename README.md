@@ -49,6 +49,8 @@ The line drawing on How It Works is made with [Hairline](https://github.com/luca
 
 The split-flap digits on the clock and the results board are adapted from [Split Flap Text](https://21st.dev/@kokonutd/components/kokonut-split-flap-text) by Kokonut UI (MIT), found on [21st.dev](https://21st.dev). Their source is `frontend/flap.jsx`.
 
+The fan of glass cards on the first screen is drawn with [Three.js](https://github.com/mrdoob/three.js) (MIT). Its source is `frontend/hero.js`, and the pictures on the cards are screenshots of this app.
+
 ## Test it
 
 ```bash
@@ -60,6 +62,7 @@ pytest
 ```bash
 python scripts/train_model.py     # demand model and its test error
 python scripts/run_evidence.py    # every scenario, controller and corridor mode x 20 seeds
+python scripts/run_prediction_check.py     # the same traffic with the forecast on and off
 python scripts/train_bandit.py    # learning lab
 python scripts/run_evidence.py --sumo      # optional: the same experiment in SUMO, 10 seeds
 python scripts/build_sumo_network.py       # optional: rebuild the SUMO junction
@@ -80,7 +83,7 @@ Run them in this order: the evidence uses whichever forecast the first script fi
 | `engine/corridor.py`, `engine/sumo_corridor.py` | Three linked junctions, in the built-in simulator and in SUMO |
 | `engine/replay.py` | Reads uploaded counts and replays them |
 | `engine/camera.py` | Replays the vehicle counts from the recorded video |
-| `views/` | The six pages and the live-run state |
+| `views/` | The seven pages and the live-run state |
 | `components/junction/` | Animated canvas in plain JavaScript |
 | `components/live_chart/` | Plotly charts that update in place during a live run |
 | `services/` | Weather, air quality and road speed (context only)|
