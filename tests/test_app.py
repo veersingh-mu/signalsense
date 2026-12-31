@@ -107,6 +107,18 @@ def test_operator_check_reveals_the_logged_answer():
     assert text.count("From the log:") == 3 and "of 6 answers right" in text
 
 
+def test_operator_check_asks_for_both_answers():
+    app = open_app()
+    app.switch_page("views/how_it_works.py").run()
+    prompt = "Choose an answer to both questions first"
+    assert prompt not in [c.value for c in app.caption]
+    [b for b in app.button if b.label == "Show the answer"][0].click().run()
+    assert [c.value for c in app.caption].count(prompt) == 1
+    app.radio(key="check_rule_1").set_value("Highest score")
+    [b for b in app.button if b.label == "Show the answer"][0].click().run()
+    assert [c.value for c in app.caption].count(prompt) == 1 and not app.exception
+
+
 def test_guided_demo_reaches_its_end(monkeypatch):
     app = open_app()
     press(app, "Run guided demo")

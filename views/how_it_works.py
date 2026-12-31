@@ -104,9 +104,10 @@ def ask(i, d):
             left, right = ui.grid(f"inset_check_{i}", 6, 6)
             phase = left.radio("Which phase got green next?", [p for p in C.PHASES if p != d.from_phase], index=None, key=f"check_phase_{i}")
             rule = right.radio("Why?", RULES[:4], index=None, key=f"check_rule_{i}")
-            if st.form_submit_button("Show the answer") and phase and rule:
+            sent = st.form_submit_button("Show the answer")
+            if sent and phase and rule:
                 st.session_state.setdefault("check", {})[i] = (phase == d.to_phase, rule == d.rule)
-            elif i not in st.session_state.get("check", {}) and (phase is None) != (rule is None):
+            elif sent:
                 st.caption("Choose an answer to both questions first")
         if i in st.session_state.get("check", {}):
             a, b = st.session_state.check[i]

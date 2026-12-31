@@ -104,7 +104,10 @@ for (const e of ["play", "playing", "waiting", "pause"]) film.addEventListener(e
 // A browser that needs the whole file first (Safari, because the app's server cannot send parts) gets it as a blob.
 function load() {
   const file = film.canPlayType('video/mp4; codecs="av01.0.04M.08"') ? "street-av1.mp4" : "street.mp4";
-  film.addEventListener("error", () => fetch("street.mp4").then((r) => r.blob()).then((b) => { film.src = URL.createObjectURL(b); if (wanted) play(); }), { once: true });
+  film.addEventListener("error", () => {
+    const at = film.currentTime;       // if the connection broke part way, carry on from the same second
+    fetch("street.mp4").then((r) => r.blob()).then((b) => { film.src = URL.createObjectURL(b); film.currentTime = at; if (wanted) play(); });
+  }, { once: true });
   film.src = file; if (wanted) play();
 }
 const picture = new Image(); picture.fetchPriority = "high";
