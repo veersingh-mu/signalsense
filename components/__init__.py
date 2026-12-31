@@ -10,9 +10,14 @@ junction_view = components.declare_component("junction", path=str(HERE / "juncti
 # A line drawing of a junction made with Hairline: the road under the pointer gets the green.
 crossroads = components.declare_component("crossroads", path=str(HERE / "crossroads"))
 
+# A street video with counted vehicles boxed, and the signal decision for each second of it.
+camera_view = components.declare_component("camera", path=str(HERE / "camera"))
+
 # Panels made with the Astryx design system. The source is in frontend/.
 _panels = components.declare_component("panels", path=str(HERE / "panels"))
 TOKENS = (HERE / "panels" / "tokens.css").read_text(encoding="utf-8")
+GRID = (HERE / "panels" / "grid.css").read_text(encoding="utf-8")
+GRID_OVERLAY = (HERE / "grid_overlay.js").read_text(encoding="utf-8")
 
 
 def panel(kind: str, key: str, **props) -> None:

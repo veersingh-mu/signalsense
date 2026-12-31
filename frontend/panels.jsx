@@ -41,7 +41,7 @@ const Metrics = ({items}) => (
 const Scores = ({reason, items, top}) => (
   <>
     <p className="reason">{reason}</p>
-    <VStack gap={3}>
+    <VStack gap={4}>
       {items.map(s => (
         <ProgressBar key={s.name} label={s.active ? `${s.name} (current)` : s.name} value={Math.min(s.score, top)} max={top}
           variant={s.active ? 'accent' : 'neutral'} hasValueLabel formatValueLabel={() => s.score.toFixed(2)} />

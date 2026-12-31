@@ -1,7 +1,9 @@
 """Shared look: CSS, chart styling and small HTML pieces."""
+from urllib.parse import urlparse
+
 import streamlit as st
 
-from components import TOKENS, panel
+from components import GRID, GRID_OVERLAY, TOKENS, panel
 
 # One blue series against two greys: the eye goes to Adaptive first
 COLOURS = {"Fixed": "#A7B0BC", "Tuned fixed": "#4A5361", "Adaptive": "#2054E0"}
@@ -18,29 +20,73 @@ STAMP = """/* Hallmark · theme: Wayfind (platform) · genre: modern-minimal · 
  * Hallmark · waive 64 · Chivo Mono sets every glyph · the mono is the sign's own typeface, as on a departure board */
 """
 
-CSS = "<style>" + STAMP + FACES + TOKENS + """
+# Column spans in use, out of 12. Phones have 4 columns: "half" items take 2, the rest take all 4.
+SPANS = [(8, 4), (4, 8), (6, 6), (7, 5), (3, 9), (5, 4), (2, 3), (3, 6, 3), (3, 3, 3), (3, 2, 3), (3, 3, 3, 3)]
+HALVES = {(2, 3), (3, 3, 3), (3, 2, 3), (3, 3, 3, 3)}
+
+
+def _span_css():
+    rules = []
+    for spans in SPANS:
+        row = f'[class*="st-key-grid_{"_".join(map(str, spans))}_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]'
+        if spans == (5, 4):    # sits inside the 9 columns of a section, so its own tracks are those 9
+            rules.append(f"@media (min-width: 1200px) {{ {row} {{ grid-template-columns: repeat(9, minmax(0, 1fr)); }} }}")
+        for i, n in enumerate(spans, 1):
+            rules.append(f"{row} > :nth-child({i}) {{ grid-column: span {n}; }}")
+        phone = "span 2" if spans in HALVES else "1 / -1"
+        rules.append(f"@media (max-width: 1199px) {{ {row} > :nth-child(n) {{ grid-column: {phone}; }} }}")
+    # On tablets half the page is too wide for the main button
+    rules.append('@media (min-width: 641px) and (max-width: 1199px) { [class*="st-key-grid_2_3_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > :nth-child(n) { grid-column: span 1; } }')
+    # On phones the last two of four (long menus, the scenario button) need the full width to show their words
+    rules.append('@media (max-width: 640px) { [class*="st-key-grid_3_3_3_3_"]:not([class*="_inset_"]) > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > :nth-child(n+3) { grid-column: 1 / -1; } }')
+    return "\n".join(rules)
+
+
+CSS = "<style>" + STAMP + FACES + TOKENS + GRID + """
 :root { --face: 'Chivo Mono', ui-monospace, Consolas, monospace; --amber: #F4B52B; --quiet-on-ink: #A9B1BD; }
 html, body, .stApp, .stApp p, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp label, .stApp input,
 .stApp button, .stApp td, .stApp th { font-family: var(--face); }
 .stApp { background: var(--color-background-body); color: var(--color-text-primary); font-variant-numeric: tabular-nums; font-variant-ligatures: none; }
 .stApp p, .stApp li { font-size: 15px; line-height: 1.6; }
 .stApp h1, .stApp h2, .stApp h3 { font-weight: 800; text-wrap: balance; }
-.stApp h1 { font-size: 44px; line-height: 1.05; letter-spacing: -0.04em; padding: 0 0 8px; }
+.stApp h1 { font-size: 44px; line-height: 1.05; letter-spacing: -0.04em; padding: 0 0 var(--space-8); }
 .stApp h2 { font-size: 28px; line-height: 1.2; letter-spacing: -0.03em; padding: 0; }
-.stApp h3 { font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; padding: 0 0 8px; }
-.stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p { font-size: 13px; color: var(--color-text-secondary); opacity: 1; }
-.stApp [data-testid="stMarkdownContainer"] :is(p, li) { max-width: 78ch; }
-.stMainBlockContainer { max-width: 1440px; padding: 88px 24px 32px; margin: 0 auto; }
+.stApp h3 { font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; padding: 0 0 var(--space-8); }
+.stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p { max-width: var(--text-measure); font-size: 13px; color: var(--color-text-secondary); opacity: 1; }
+.stApp [data-testid="stMarkdownContainer"] :is(p, li) { max-width: var(--text-measure); }
+.stApp .stMainBlockContainer { max-width: none; padding: var(--space-96) var(--grid-edge) var(--space-48); }
+
+/* The grid. ui.grid() names the column spans; gaps come only from the scale. */
+[class*="st-key-grid_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] { display: grid; grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr)); gap: var(--grid-gap); }
+[class*="st-key-grid_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > * { width: auto; min-width: 0; max-width: none; }
+.stApp [data-testid="stHorizontalBlock"] { gap: var(--grid-gap); }
+/* Columns inside a bordered panel: reach back out to the page's own column lines, then pad the outer two */
+@media (min-width: 1200px) {
+  [class*="st-key-grid_"][class*="_inset_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] { width: calc(100% + 52px); max-width: none; flex: none; margin-inline: -26px; }
+  [class*="st-key-grid_"][class*="_inset_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > :first-child { padding-left: 26px; }
+  [class*="st-key-grid_"][class*="_inset_"] > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > :last-child { padding-right: 26px; }
+  .stApp [data-testid="stTopNav"] { display: grid; grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr)); gap: var(--grid-gap); }
+  .stApp [data-testid="stTopNav"] > * { grid-column: span 2; }
+}
+/* Bullets hang in the gap, so list text keeps the same left edge as everything else */
+.stApp [data-testid="stMarkdownContainer"] :is(ul, ol) { padding-left: 0; }
+.stApp [data-testid="stMarkdownContainer"] li { margin-left: 0; padding-left: 0; }
+.stApp [data-testid="stVerticalBlock"] { gap: var(--space-16); }
+#grid-overlay { position: fixed; inset: 0 auto 0 0; z-index: 999999; box-sizing: border-box; padding: 0 var(--grid-edge); display: grid; grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr)); gap: var(--grid-gap); pointer-events: none; }
+#grid-overlay[hidden] { display: none; }
+#grid-overlay i { background: rgb(32 84 224 / .16); }
 
 /* The sign over the road: page names on an ink board */
 .stApp [data-testid="stHeader"] { background: var(--color-text-primary); }
 .stApp [data-testid="stHeader"] button, .stApp [data-testid="stHeader"] button * { color: var(--color-background-body); }
 .stApp [data-testid="stHeader"] button:hover { background: #333A45; }
-.stApp [data-testid="stTopNavLink"] { border-radius: 0; min-height: 36px; align-items: center; }
+.stApp [data-testid="stTopNav"] { padding: 0 var(--grid-edge); gap: var(--space-24); }
+.stApp [data-testid="stTopNavLink"] { border-radius: 0; min-height: 36px; align-items: center; padding: 0; }
+@media (max-width: 768px) { .stApp [data-testid="stToolbar"] { padding-left: var(--grid-margin); } .stApp [data-testid="stToolbar"] :has(> [data-testid="stExpandSidebarButton"]) { margin: 0; padding: 0; } .stApp [data-testid="stExpandSidebarButton"] { margin: 0; padding: 0; } }
 .stApp [data-testid="stTopNavLink"] * { color: var(--color-background-body); }
 .stApp [data-testid="stTopNavLink"]:hover { background: #333A45; }
-.stApp [data-testid="stTopNavLink"][aria-current="page"] { background: var(--amber); }
-.stApp [data-testid="stTopNavLink"][aria-current="page"] * { color: var(--color-text-primary); font-weight: 800; }
+.stApp [data-testid="stTopNavLink"][aria-current="page"] { box-shadow: inset 0 -3px var(--amber); }
+.stApp [data-testid="stTopNavLink"][aria-current="page"] * { font-weight: 800; }
 
 /* Controls: square, ink border, no fades */
 .stApp :is(button[kind="secondary"], button[kind="primary"], button[kind="primaryFormSubmit"], [data-testid="stDownloadButton"] button) { border-width: 2px; }
@@ -53,6 +99,18 @@ html, body, .stApp, .stApp p, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp
 .stApp [data-testid="stButtonGroup"] button[aria-checked="true"] p { font-weight: 800; }
 .stApp :is([data-testid="stSelectbox"], [data-testid="stMultiSelect"]) [role="group"], .stApp [data-testid="stNumberInputContainer"] { border: 2px solid var(--color-border-control); border-radius: 0; background: var(--color-background-card); }
 
+.stApp :is(button[kind="secondary"], button[kind="primary"], button[kind="primaryFormSubmit"], [data-testid="stDownloadButton"] button) { padding: var(--space-4) var(--space-16); }
+.stApp button[kind="tertiary"] p { font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
+
+/* Before a run, the headline owns the first screen; once traffic moves it steps back */
+.stApp .st-key-hero_ready { min-height: min(calc(100svh - 100px), 1000px); justify-content: center; gap: var(--space-24); }
+.stApp .st-key-hero_ready h1 { font-size: clamp(46px, 7.6vw, 112px); line-height: 1; letter-spacing: -0.055em; padding: 0; }
+.stApp .st-key-hero_ready > [data-testid="stElementContainer"]:nth-child(3) p { font-size: 20px; }
+.stApp .st-key-hero_ready button[kind="primary"] { min-height: 56px; padding: 0 var(--space-24); }
+.stApp .st-key-hero_ready button[kind="primary"] p { font-size: 18px; }
+.stApp .st-key-hero_live { gap: var(--space-8); padding-bottom: var(--space-8); }
+.stApp .st-key-hero_live h1 { font-size: 30px; }
+
 /* Keyboard focus: one ring for every control, shown at once */
 .stApp button, .stApp a { transition: none; }
 .stApp button:focus-visible, .stApp a:focus-visible, .stApp div[tabindex="0"]:focus-visible, .stApp summary:focus-visible, .stApp [data-testid="stSlider"] div:has(> div > input:focus-visible),
@@ -63,22 +121,29 @@ html, body, .stApp, .stApp p, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp
 #MainMenu, footer { display: none; }
 
 /* A sign plate, an ink plate, a row of the board, and a ruled section */
-[class*="st-key-panel_"] { background: var(--color-background-card); border: 2px solid var(--color-text-primary); padding: 20px; }
-[class*="st-key-ink_"] { background: var(--color-text-primary); padding: 24px; gap: 32px; }
+[class*="st-key-panel_"] { background: var(--color-background-card); border: 2px solid var(--color-text-primary); padding: var(--space-24); }
+[class*="st-key-ink_"] { background: var(--color-text-primary); padding: var(--space-24); gap: var(--space-24); }
 [class*="st-key-ink_"] :is(h2, h3, p, li, label) { color: var(--color-background-body); }
 [class*="st-key-ink_"] [data-testid="stCaptionContainer"] p { color: var(--quiet-on-ink); }
-[class*="st-key-row_"] { border-top: 2px solid var(--color-text-primary); padding: 18px 0; }
+[class*="st-key-row_"] { border-top: 2px solid var(--color-text-primary); padding: var(--space-16) 0; }
 [class*="st-key-row_"] h2 { font-size: 26px; }
 [class*="st-key-row_"] [data-testid="stHeading"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
-[class*="st-key-sec_"] { border-top: 2px solid var(--color-text-primary); padding: 24px 0 32px; }
-[class*="st-key-sec_"] h2 { font-size: 24px; }
-@media (max-width: 640px) { .stApp h1 { font-size: 34px; } .stApp h2 { font-size: 23px; } .stMainBlockContainer { padding: 80px 16px 24px; } }
-</style>
-"""
+[class*="st-key-sec_"] { border-top: 2px solid var(--color-text-primary); padding: var(--space-24) 0 var(--space-48); }
+[class*="st-key-sec_"] h2 { font-size: 24px; padding-right: var(--space-24); }
+@media (max-width: 640px) { .stApp h1 { font-size: 34px; } .stApp h2 { font-size: 23px; } }
+""" + _span_css() + "</style>"
 
 
 def global_css():
     st.html(CSS)
+    if urlparse(st.context.url or "").hostname in ("localhost", "127.0.0.1"):    # development only
+        st.html(f"<script>{GRID_OVERLAY}</script>", unsafe_allow_javascript=True)
+
+
+def grid(key, *spans, **options):
+    """Columns on the page grid. Spans are out of 12 and must be listed in SPANS."""
+    assert spans in SPANS, spans
+    return st.container(key=f"grid_{'_'.join(map(str, spans))}_{key}").columns(spans, **options)
 
 
 def style(fig, height=300, y=None, x=None):
@@ -93,7 +158,8 @@ def style(fig, height=300, y=None, x=None):
 
 def section(key, title):
     """A ruled section: its name on the left, its content on the right."""
-    name, body = st.container(key=f"sec_{key}").columns([1, 2.6], gap="medium")
+    with st.container(key=f"sec_{key}"):
+        name, body = grid(key, 3, 9)
     name.header(title, anchor=False)
     return body
 

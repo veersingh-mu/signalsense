@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignalSense camera</title>
+<link rel="stylesheet" href="../components.panels/grid.css">
+<style>
+  @font-face { font-family: "Chivo Mono"; font-weight: 500; src: url(../components.panels/fonts/chivo-mono-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Chivo Mono"; font-weight: 800; src: url(../components.panels/fonts/chivo-mono-latin-800-normal.woff2) format("woff2"); }
+  :root { color-scheme: light; --ink: #0A0D13; --quiet: #525A66; --card: #FBFDFF; --amber: #F4B52B; --blue: #2054E0; --on-ink: #EDF0F4; --quiet-on-ink: #A9B1BD; --rule: #333A45; }
+  * { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
+  body { margin: 0; font-family: "Chivo Mono", ui-monospace, Consolas, monospace; font-weight: 500; font-variant-ligatures: none; font-variant-numeric: tabular-nums; color: var(--ink); }
+  #root { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); }
+  .film { grid-column: span 8; } .side { grid-column: span 4; background: var(--ink); color: var(--on-ink); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-16); }
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--ink); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-24); padding-top: var(--space-16); font-size: 14px; color: var(--quiet); }
+  button { font: 800 16px/1 inherit; font-family: inherit; font-size: 16px; font-weight: 800; min-height: 48px; min-width: 128px; padding: 0 var(--space-24); border: 0; background: var(--blue); color: #fff; cursor: pointer; }
+  button:hover { background: #1843B8; } button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .key { display: inline-flex; align-items: center; gap: var(--space-8); } .key i { width: 12px; height: 12px; }
+  h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 800; }
+  #why { margin: 0; font-size: 14px; line-height: 1.5; color: var(--on-ink); min-height: 6em; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: right; padding: var(--space-8) 0; font-size: 14px; font-weight: 500; border-top: 1px solid var(--rule); }
+  th:first-child { text-align: left; } thead th { border-top: 0; font-size: 13px; color: var(--quiet-on-ink); }
+  small { display: block; margin-top: var(--space-4); font-size: 13px; font-weight: 500; color: var(--quiet-on-ink); }
+  .side th + th, .side td + td { padding-left: var(--space-16); }
+  .side tbody th { font-weight: 800; } .side .num { font-size: 20px; font-weight: 800; color: var(--amber); }
+  .lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--space-8); background: #D93A3A; } .lamp.green { background: #2FB56A; } .lamp.amber { background: #F0A81C; }
+  .counts { grid-column: 1 / -1; background: var(--card); border: 2px solid var(--ink); padding: var(--space-16) var(--space-24); overflow-x: auto; }
+  .counts th, .counts td { border-color: #DCE1E8; padding-inline: var(--space-8); white-space: nowrap; } .counts th:first-child { padding-left: 0; } .counts td:last-child, .counts th:last-child { padding-right: 0; }
+  .counts thead th { color: var(--quiet); } .counts tbody th, .counts .all { font-weight: 800; }
+  @media (max-width: 1040px) { .film, .side { grid-column: 1 / -1; } #why { min-height: 0; } }
+  @media (max-width: 560px) { .counts { padding: var(--space-8) var(--space-16); }
+    /* On phones the table turns on its side, so every vehicle type stays in view. */
+    .counts table { display: flex; } .counts thead { flex: 1.3; } .counts tbody { flex: 2; display: flex; } .counts tr { flex: 1; display: flex; flex-direction: column; }
+    .counts :is(th, td) { height: 40px; padding: var(--space-8) 0; border-top: 0; border-bottom: 1px solid #DCE1E8; } .counts :is(th, td):last-child { border-bottom: 0; }
+    .counts thead th { text-align: left; } .counts thead th:first-child { font-size: 0; } .counts tbody th { text-align: right; font-size: 13px; } }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="film">
+    <video id="film" muted playsinline preload="metadata" poster="street.jpg" aria-label="Street video with a box around every counted vehicle"></video>
+    <div class="bar"><button id="play" type="button">Play</button>
+      <span class="key"><i style="background:var(--blue)"></i>Moving right</span><span class="key"><i style="background:var(--amber)"></i>Moving left</span><span id="clock"></span></div>
+  </div>
+  <section class="side" aria-label="Signal decision">
+    <h2 id="state"></h2><p id="why" aria-live="polite"></p>
+    <table><thead><tr><th scope="col">Road</th><th scope="col">Traffic, PCU</th><th scope="col">Score</th></tr></thead><tbody id="roads"></tbody></table>
+  </section>
+  <div class="counts" tabindex="0" role="region" aria-label="Vehicles counted by the camera"><table><thead><tr><th scope="col">Counted by the camera</th><th scope="col">Two-wheelers</th><th scope="col">Cars</th><th scope="col">Autos</th><th scope="col">Trucks</th><th scope="col">Buses</th><th scope="col">In view</th><th scope="col">Passed so far</th></tr></thead><tbody id="counts"></tbody></table></div>
+</div>
+<script>
+"use strict";
+const post = (type, extra) => parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+const $ = (id) => document.getElementById(id), film = $("film");
+const ROADS = ["North", "East", "South", "West", "Pedestrians"], KINDS = ["two_wheeler", "car", "auto", "truck", "bus"];
+const FROM = ["Camera, moving right", "Simulated", "Camera, moving left", "Simulated", "Simulated"];
+const cell = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+let data = null, loop = 0, shown = -1;
+
+const roads = ROADS.map((name, i) => {
+  const tr = document.createElement("tr"), th = document.createElement("th"), lamp = cell("span", "", "lamp");
+  th.scope = "row"; th.append(lamp, name, cell("small", FROM[i])); const q = cell("td", "", "num"), s = cell("td", "");
+  tr.append(th, q, s); $("roads").append(tr); return { lamp, q, s };
+});
+const sides = [["right", "Moving right"], ["left", "Moving left"]].map(([key, name]) => {
+  const tr = document.createElement("tr"), th = cell("th", name); th.scope = "row"; const tds = [...KINDS, "all", "passed"].map((k) => cell("td", "", k === "all" ? "all" : ""));
+  tr.append(th, ...tds); $("counts").append(tr); return { key, tds };
+});
+
+function draw(force) {
+  if (!data) return;
+  const sec = Math.min(data.seconds - 1, Math.floor(film.currentTime)), t = loop * data.seconds + sec;
+  if (t === shown && !force) return;
+  shown = t;
+  const r = data.rows[t], view = data.in_view[sec];
+  $("state").textContent = r.title;
+  if ($("why").textContent !== r.why) $("why").textContent = r.why;
+  roads.forEach((o, i) => {
+    o.lamp.className = "lamp" + (i === r.phase && r.light !== "all_red" ? " " + r.light : "");
+    o.q.textContent = i === 4 ? r.peds + " people" : r.queue[i].toFixed(1); o.s.textContent = r.scores[i].toFixed(2);
+  });
+  sides.forEach(({ key, tds }) => {
+    const n = KINDS.map((k) => view[key][k] || 0), passed = data.passed[key].filter(([, at]) => at <= film.currentTime).length;
+    [...n, n.reduce((a, b) => a + b, 0), passed].forEach((v, i) => tds[i].textContent = v);
+  });
+  $("clock").textContent = `Video ${sec + 1} of ${data.seconds} s, signal running for ${t + 1} s`;
+}
+film.addEventListener("ended", () => { loop = (loop + 1) % (data.rows.length / data.seconds); film.currentTime = 0; film.play(); });
+$("play").addEventListener("click", () => film.paused ? film.play() : film.pause());
+for (const e of ["play", "pause"]) film.addEventListener(e, () => { $("play").textContent = film.paused ? "Play" : "Pause"; });
+setInterval(draw, 200);
+
+addEventListener("message", (e) => {
+  if (e.data?.type !== "streamlit:render") return;
+  data = e.data.args.data;
+  if (!film.src) fetch("street.mp4").then((r) => r.blob()).then((b) => { film.src = URL.createObjectURL(b); });
+  draw(true);
+});
+let height = 0;
+new ResizeObserver(() => { const h = Math.ceil($("root").getBoundingClientRect().height); if (h !== height) { height = h; post("streamlit:setFrameHeight", { height: h }); } }).observe($("root"));
+post("streamlit:componentReady", { apiVersion: 1 });
+</script>
+</body>
+</html>

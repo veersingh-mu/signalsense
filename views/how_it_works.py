@@ -13,7 +13,7 @@ from views import ui
 
 st.title("How It Works", anchor=False)
 st.markdown("Green goes to the road that needs it most")
-drawing, route = st.columns([1.55, 1])
+drawing, route = ui.grid("route", 7, 5)
 with drawing:
     crossroads(key="crossroads", default=None)
 with route:
@@ -28,7 +28,7 @@ with route:
 with st.container(key="panel_score"):
     st.subheader("Try the score", anchor=False)
     st.latex(r"S = a\,Q + b\,W + c\,P")
-    a, b = st.columns(2)
+    a, b = ui.grid("inset_score", 6, 6)
     with a:
         st.markdown("**North approach**")
         q = st.slider("Queue (PCU)", 0, 60, 18)
@@ -63,7 +63,7 @@ with ui.section("ml", "Demand prediction"):
     if not m:
         st.info("The model has not been trained. SignalSense is using its moving-average forecast.")
     else:
-        left, right = st.columns(2)
+        left, right = ui.grid("model", 5, 4)
         with left:
             better = m["mae_model"] < m["mae_repeat_last_window"]
             st.markdown(f"""
@@ -106,7 +106,7 @@ if path.exists():
 
 with ui.section("limits", "Assumptions and limits"):
     st.markdown("""
-- Traffic, sensors and the junction are simulated. No real junction data has been used.
+- Traffic, sensors and the junction are simulated. The one exception is the Camera page, which counts vehicles in a recorded street video. No data from a real signal has been used.
 - Two simulators can move the traffic: a built-in one, and SUMO through TraCI where it is installed. Both use the same controller.
 - Traffic runs in two lanes per approach. Real two-wheelers filter between vehicles, which would change discharge rates.
 - An ambulance waits in its queue; other vehicles do not pull aside.

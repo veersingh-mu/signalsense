@@ -1,14 +1,15 @@
 import streamlit as st
 
 from engine import config as C
-from views import state
+from views import state, ui
 
 st.title("Scenarios", anchor=False)
 st.markdown("Pick a ready-made situation, or set the traffic yourself")
 
 
 def show(s):
-    name, text, demand, go = st.container(key=f"row_{s.id}").columns([1.5, 2, 2.4, 1.5], vertical_alignment="center")
+    with st.container(key=f"row_{s.id}"):
+        name, text, demand, go = ui.grid(s.id, 3, 3, 3, 3, vertical_alignment="center")
     name.header(s.name, anchor=False)
     text.markdown(s.description.rstrip("."))
     n, e, so, w = s.demand_pcu_h
@@ -26,8 +27,8 @@ with st.container(gap=None):
 with st.container(key="panel_custom"):
     st.subheader("Custom scenario", anchor=False)
     with st.form("custom_form", border=False):
-        demand = [col.slider(f"{a} (PCU/h)", 100, 1200, d, 50) for col, a, d in zip(st.columns(4), C.APPROACHES, (700, 400, 300, 300))]
-        c = st.columns(4)
+        demand = [col.slider(f"{a} (PCU/h)", 100, 1200, d, 50) for col, a, d in zip(ui.grid("inset_demand", 3, 3, 3, 3), C.APPROACHES, (700, 400, 300, 300))]
+        c = ui.grid("inset_rest", 3, 3, 3, 3)
         peds = c[0].slider("Pedestrians per hour", 0, 900, 300, 50)
         mix = c[1].selectbox("Vehicle mix", list(C.MIXES))
         minutes = c[2].select_slider("Duration (minutes)", [5, 10, 15, 20, 30], 15)

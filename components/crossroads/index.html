@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SignalSense junction drawing</title>
+<link rel="stylesheet" href="../components.panels/grid.css">
 <style>
   @font-face { font-family: "Chivo Mono"; font-weight: 500; src: url(../components.panels/fonts/chivo-mono-latin-500-normal.woff2) format("woff2"); }
   @font-face { font-family: "Chivo Mono"; font-weight: 800; src: url(../components.panels/fonts/chivo-mono-latin-800-normal.woff2) format("woff2"); }
@@ -13,9 +14,9 @@
   html, body { overflow-x: clip; }
   body { margin: 0; font-variant-ligatures: none; font-family: var(--font); color: var(--ink); background: transparent; }
   .panel { background: var(--card); border: 2px solid var(--ink); overflow: hidden; }
-  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; padding: 12px 16px; background: var(--ink); color: var(--card); }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-4) var(--space-16); padding: var(--space-16); background: var(--ink); color: var(--card); }
   .title { font-size: 17px; font-weight: 800; }
-  .hint { font-size: 13px; color: #A9B1BD; }
+  .hint { max-width: var(--text-measure); font-size: 13px; color: #A9B1BD; }
   /* The drawing leaves air above and below it in its frame; the panel trims some of it. */
   .crop { max-width: 820px; margin: 0 auto; overflow: hidden; }
   #stage { margin: -14% 0 -14%; outline: none; }

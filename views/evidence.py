@@ -24,9 +24,9 @@ def experiment(seeds):
 
 st.title("Evidence", anchor=False)
 st.markdown("Every controller faces exactly the same vehicles and pedestrians for each scenario and seed")
-row = st.container(horizontal=True, vertical_alignment="bottom", gap="small")
-seeds = row.segmented_control("Seeds per scenario", [5, 10, 20], default=5) or 5
-if row.button("Run again", icon=":material/replay:"):
+pick, again, get = ui.grid("controls", 3, 2, 3, vertical_alignment="bottom")
+seeds = pick.segmented_control("Seeds per scenario", [5, 10, 20], default=5, width="stretch") or 5
+if again.button("Run again", icon=":material/replay:", width="stretch"):
     st.session_state.evidence = experiment(seeds)
 if "evidence" in st.session_state:
     df = st.session_state.evidence
@@ -35,13 +35,13 @@ elif EVIDENCE_PATH.exists():
 else:
     st.info("No saved results yet. Choose the number of seeds and press Run again.")
     st.stop()
-row.download_button("Download CSV", df.to_csv(index=False), "signalsense_evidence.csv", "text/csv", icon=":material/download:")
+get.download_button("Download CSV", df.to_csv(index=False), "signalsense_evidence.csv", "text/csv", icon=":material/download:", width="stretch")
 
 mean = df.groupby(["scenario", "controller"])[list(METRICS) + ["idle_fuel_l", "co2_kg"]].mean()
 order = list(C.SCENARIOS)
 wait = mean["avg_wait"].unstack().loc[order]
 wins, wins_tuned = int((wait.adaptive < wait.fixed).sum()), int((wait.adaptive < wait.tuned).sum())
-finding, picture = st.columns([1, 2.05])
+finding, picture = ui.grid("finding", 4, 8)
 with finding.container(key="ink_finding", height="stretch", vertical_alignment="distribute"):
     st.header(f"Adaptive cut average wait in {wins} of {len(order)} scenarios against Fixed, and in {wins_tuned} of {len(order)} "
               "against Tuned fixed", anchor=False)

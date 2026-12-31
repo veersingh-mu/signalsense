@@ -1,0 +1,8 @@
+/* The one place for the grid and the spacing scale. Every page and every panel reads these. */
+:root {
+  --grid-columns: 12; --grid-gap: 24px; --grid-margin: 72px; --grid-max: 1296px;
+  --grid-edge: max(var(--grid-margin), calc(50% - var(--grid-max) / 2));
+  --space-4: 4px; --space-8: 8px; --space-16: 16px; --space-24: 24px; --space-48: 48px; --space-96: 96px;
+  --text-measure: 64ch;
+}
+@media (max-width: 1199px) { :root { --grid-columns: 4; --grid-margin: 20px; } }

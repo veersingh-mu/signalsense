@@ -83,24 +83,43 @@ def metric_strip(f, a):
     ])
 
 
+def hero(run):
+    """One headline, one sentence, one button. It fills the first screen until a run starts."""
+    ready = not run["running"] and run["fixed"].t == 0
+    with st.container(key="hero_ready" if ready else "hero_live"):
+        st.markdown("SignalSense")
+        st.title("Two signals, the\u00a0same traffic.", anchor=False)
+        st.markdown("One follows a timer, the other responds.")
+        main, link = ui.grid("start", 2, 3, vertical_alignment="center")
+        if state.finished(run):
+            main.button("Run again", icon=":material/replay:", type="primary", width="stretch", on_click=run_again)
+        elif run["running"]:
+            main.button("Pause", icon=":material/pause:", type="primary", width="stretch", on_click=set_running, args=(False,))
+        else:
+            main.button("Start", icon=":material/play_arrow:", type="primary", width="stretch", on_click=set_running, args=(True,))
+        link.button("Run guided demo", type="tertiary", on_click=start_demo)
+
+
 def controls(run):
     done = state.finished(run)
-    row = st.container(horizontal=True, vertical_alignment="bottom", gap="small")
-    if done:
-        row.button("Run again", icon=":material/replay:", type="primary", on_click=run_again)
-    elif run["running"]:
-        row.button("Pause", icon=":material/pause:", on_click=set_running, args=(False,))
-    else:
-        row.button("Start", icon=":material/play_arrow:", type="primary", on_click=set_running, args=(True,))
-    row.button("Reset", on_click=reset)
-    if "live_speed" not in st.session_state:
-        st.session_state.live_speed = run["speed"]
-    row.segmented_control("Speed", [1, 2, 5], format_func=lambda x: f"{x}x", key="live_speed", on_change=pick_speed)
-    side = row.selectbox("Approach", range(4), format_func=C.APPROACHES.__getitem__, index=2, width=130)
-    row.button("Dispatch ambulance", icon=":material/ambulance:", on_click=state.dispatch, args=(run, side), disabled=done)
-    row.button("Fail sensor", icon=":material/sensors_off:", on_click=run["adaptive"].fail_sensor, args=(side,),
+    speed, approach, scenario, simulator = ui.grid("settings", 3, 3, 3, 3)
+    dispatch, fail, clear = ui.grid("actions", 3, 3, 3)
+    # The run is the source of truth, so the controls always show what is really running
+    st.session_state.live_speed = run["speed"]
+    st.session_state.live_scenario = run["scenario"].id
+    st.session_state.live_simulator = run["simulator"]
+    speed.segmented_control("Speed", [1, 2, 5], format_func=lambda x: f"{x}x", key="live_speed", on_change=pick_speed, width="stretch")
+    side = approach.selectbox("Approach", range(4), format_func=C.APPROACHES.__getitem__, index=2)
+    dispatch.button("Dispatch ambulance", type="tertiary", on_click=state.dispatch, args=(run, side), disabled=done)
+    fail.button("Fail sensor", type="tertiary", on_click=run["adaptive"].fail_sensor, args=(side,),
                disabled=done, help="Fails the chosen approach's sensor for 60 simulated seconds.")
-    row.button("Run guided demo", icon=":material/slideshow:", on_click=start_demo)
+    clear.button("Reset", type="tertiary", on_click=reset)
+    options = list(C.SCENARIOS) + (["custom"] if "custom" in st.session_state else [])
+    scenario.selectbox("Scenario", options, key="live_scenario", on_change=pick_scenario,
+                       format_func=lambda s: C.SCENARIOS[s].name if s in C.SCENARIOS else "Custom")
+    if sumo_adapter.available():
+        simulator.selectbox("Simulator", list(SIMULATORS), key="live_simulator", on_change=pick_simulator,
+                            format_func=SIMULATORS.get)
 
 
 @st.fragment(run_every=1.0)
@@ -110,11 +129,7 @@ def live():
     run = state.current()      # a SUMO failure replaces the run
     fixed, adaptive = run["fixed"], run["adaptive"]
     ctrl, done = adaptive.controller, state.finished(run)
-    progress = "Completed" if done else "Running" if run["running"] else "Paused" if fixed.t else "Ready"
-    panel("status", "status", time=f"{fixed.t // 60:02d}:{fixed.t % 60:02d}", progress=progress, mode=ctrl.mode,
-          duration=f"{run['duration'] // 60:02d}:{run['duration'] % 60:02d}", mode_label=STATUS[ctrl.mode],
-          details=[f"Seed {run['seed']}", SIMULATORS[run["simulator"]]])
-    controls(run)
+    hero(run)
     fm, am = fixed.metrics(), adaptive.metrics()
     if run["notice"]:
         panel("message", "notice", status="warning", title=run["notice"])
@@ -126,17 +141,22 @@ def live():
         change = f"{abs(1 - am.avg_wait / fm.avg_wait):.0%} {'lower' if am.avg_wait < fm.avg_wait else 'higher'}" if fm.avg_wait else "the same"
         panel("message", "complete", status="success",
               title=f"Run complete. SignalSense average wait was {am.avg_wait:.1f} s against {fm.avg_wait:.1f} s for fixed timing, {change}.")
-    roads, board = st.columns([2.05, 1])
+    roads, board = ui.grid("roads", 8, 4)
     with roads:
         junction_view(run_id=run["id"], frames=run["frames"], speed=run["speed"], running=run["running"],
                       key="junction", default=None)
     with board:
         metric_strip(fm, am)
+    progress = "Completed" if done else "Running" if run["running"] else "Paused" if fixed.t else "Ready"
+    panel("status", "status", time=f"{fixed.t // 60:02d}:{fixed.t % 60:02d}", progress=progress, mode=ctrl.mode,
+          duration=f"{run['duration'] // 60:02d}:{run['duration'] % 60:02d}", mode_label=STATUS[ctrl.mode],
+          details=[f"Seed {run['seed']}", SIMULATORS[run["simulator"]]])
+    controls(run)
     if am.ambulance_wait is not None:
         st.caption(f"Ambulance stopped time: {fm.ambulance_wait:.0f} s under fixed timing, {am.ambulance_wait:.0f} s under "
                    "SignalSense (average per ambulance, including any still queued).")
 
-    left, right = st.columns(2)
+    left, right = ui.grid("reasons", 6, 6)
     with left.container(key="panel_why", height="stretch"):
         st.subheader("Why this signal?", anchor=False)
         last = adaptive.decisions[-1] if adaptive.decisions else None
@@ -172,7 +192,7 @@ def live():
 
 def decision_log(run):
     with st.container(key="panel_log"):
-        head, pick, get = st.columns([2, 3, 1.4], vertical_alignment="center")
+        head, pick, get = ui.grid("inset_log", 3, 6, 3, vertical_alignment="center")
         head.subheader("Decision log", anchor=False)
         rows = [asdict(d) for d in run["adaptive"].decisions]
         kinds = ["score", "gap_out", "max_green", "fairness", "pedestrian", "emergency", "fallback"]
@@ -192,21 +212,8 @@ def decision_log(run):
             "log", wide="Reason", lamps=("Trigger", {"Emergency": "#C62828", "Fallback": "#F4B52B", "Pedestrian": "#7A3FB0", "Fairness": "#0A0D13"}))
 
 
-run = state.current()
-has_sumo = sumo_adapter.available()
-title, place, scenario, *extra = st.columns([3, 1.6, 1.4] + ([1.4] if has_sumo else []), vertical_alignment="bottom")
-title.title("SignalSense", anchor=False)
-title.markdown("Two signals, the same traffic. One follows a timer, the other responds.")
-name = place.selectbox("Junction", list(C.JUNCTIONS), index=list(C.JUNCTIONS).index(st.session_state.get("place", list(C.JUNCTIONS)[0])))
-st.session_state.place = name
-options = list(C.SCENARIOS) + (["custom"] if "custom" in st.session_state else [])
-if "live_scenario" not in st.session_state:
-    st.session_state.live_scenario = run["scenario"].id
-scenario.selectbox("Scenario", options, key="live_scenario", on_change=pick_scenario,
-                   format_func=lambda s: C.SCENARIOS[s].name if s in C.SCENARIOS else "Custom")
-if has_sumo:
-    if st.session_state.get("live_simulator") != run["simulator"]:
-        st.session_state.live_simulator = run["simulator"]
-    extra[0].selectbox("Simulator", list(SIMULATORS), key="live_simulator", on_change=pick_simulator, format_func=SIMULATORS.get)
 live()
+options = list(C.JUNCTIONS)
+name = ui.grid("place", 3, 9)[0].selectbox("Junction", options, index=options.index(st.session_state.get("place", options[0])))
+st.session_state.place = name
 place_line(name)

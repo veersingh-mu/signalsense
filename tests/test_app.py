@@ -45,7 +45,7 @@ def test_live_page_works_offline_and_buttons_act():
     assert app.session_state.run["fixed"].t == 0
 
 
-@pytest.mark.parametrize("page", ["evidence", "scenarios", "how_it_works"])
+@pytest.mark.parametrize("page", ["camera", "evidence", "scenarios", "how_it_works"])
 def test_other_pages_render(page):
     app = open_app()
     app.switch_page(f"views/{page}.py").run()

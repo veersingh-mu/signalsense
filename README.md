@@ -91,7 +91,7 @@ Guards come before the score: sensor failure, ambulance, pedestrian wait (120 s)
 
 ## Assumptions and limits
 
-- Traffic, sensors and junction layout are simulated. Results need calibration with real junction data.
+- Traffic, sensors and junction layout are simulated. The one exception is the Camera page, which counts vehicles in a recorded street video. Results need calibration with real junction data.
 - PCU values, idle fuel rates and CO2 factors are simplified and configurable.
 - Two lanes per approach; two-wheelers do not filter between vehicles.
 - Ambulances wait in their queue, and automatic priority is off during sensor fallback.

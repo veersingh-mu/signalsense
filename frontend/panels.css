@@ -12,27 +12,30 @@
 :root { --board: #0A0D13; --board-text: #EDF0F4; --board-quiet: #A9B1BD; --board-rule: #333A45; --board-figure: #F4B52B; --board-tile: #222934; }
 
 /* The clock: one plate, then what is running */
-.status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: 14px; color: var(--color-text-secondary); }
-.clock { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: var(--board); color: var(--board-quiet); }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-24); font-size: 14px; color: var(--color-text-secondary); }
+.clock { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-16); background: var(--board); color: var(--board-quiet); }
 .clock b { font-size: 26px; line-height: 1.2; font-weight: 800; color: var(--board-figure); }
+/* The plate and each fact start on a page column */
+@media (min-width: 1040px) { .status { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); } .status > * { grid-column: span 2; } .status > .clock { grid-column: span 4; } }
+@media (max-width: 728px) { .status > .clock { width: 100%; } }
 .status strong { font-weight: 800; color: var(--color-text-primary); }
-.lamp { display: inline-flex; align-items: center; gap: 8px; }
+.lamp { display: inline-flex; align-items: center; gap: var(--space-8); }
 .lamp i { flex: none; width: 10px; height: 10px; }
 
 /* The comparison, set as a departure board */
 .board { width: 100%; border-collapse: collapse; background: var(--board); color: var(--board-text); font-variant-numeric: tabular-nums; }
-.board th, .board td { padding: 0 16px; text-align: right; white-space: nowrap; vertical-align: middle; }
+.board th, .board td { padding: 0 var(--space-16); text-align: right; white-space: nowrap; vertical-align: middle; }
 .board th:first-child { text-align: left; white-space: normal; }
 .board thead th { height: 46px; font-size: 14px; font-weight: 500; color: var(--board-quiet); border-bottom: 2px solid var(--board-text); }
 .board thead th:last-child { color: var(--board-text); }
 .board tbody th, .board tbody td { height: 84px; border-bottom: 1px solid var(--board-rule); }
 .board tbody tr:last-child > * { border-bottom: 0; }
 .board tbody th { font-size: 15px; font-weight: 800; line-height: 1.35; }
-.board small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--board-quiet); }
+.board small { display: block; margin-top: var(--space-4); font-size: 13px; font-weight: 400; color: var(--board-quiet); }
 .board .fixed { padding-inline: 0; font-size: 15px; color: var(--board-quiet); }
 .board .live { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; color: var(--board-figure); }
 .board .live > span:not(.flaps) { font-size: 14px; letter-spacing: 0; }
-@media (max-width: 400px) { .board th, .board td { padding: 0 10px; } .board .live { font-size: 21px; } .board tbody th { font-size: 14px; } }
+@media (max-width: 400px) { .board th, .board td { padding: 0 var(--space-8); } .board .live { font-size: 21px; } .board tbody th { font-size: 14px; } }
 
 /* Split-flap digits: two halves on a hinge */
 .flaps { position: relative; display: inline-flex; vertical-align: -0.29em; letter-spacing: 0; line-height: 1; white-space: nowrap; }
@@ -54,11 +57,11 @@
 .route li + li { border-top: 2px solid var(--board); }
 .route b { display: grid; place-items: center; font-size: 26px; font-weight: 800; background: var(--board); color: var(--board-figure); }
 .route li + li b { box-shadow: 0 -2px 0 var(--board-rule); }
-.route div { align-self: center; padding: 12px 16px; font-size: 14px; line-height: 1.5; }
-.route h3 { margin: 0 0 4px; font-size: 17px; font-weight: 800; }
-.route p { margin: 0; color: var(--color-text-secondary); }
+.route div { align-self: center; padding: var(--space-16); font-size: 14px; line-height: 1.5; }
+.route h3 { margin: 0 0 var(--space-4); font-size: 17px; font-weight: 800; }
+.route p { margin: 0; max-width: var(--text-measure); color: var(--color-text-secondary); }
 
-.reason { margin: 0 0 20px; font-size: 16px; font-weight: 500; line-height: 1.45; text-wrap: pretty; }
+.reason { margin: 0 0 var(--space-24); max-width: var(--text-measure); font-size: 16px; font-weight: 500; line-height: 1.45; text-wrap: pretty; }
 #root table:not(.board) thead th { border-bottom: 2px solid var(--board); }
 #root .board thead th { border-bottom: 2px solid var(--board-text); }
 #root { font-variant-ligatures: none; }
