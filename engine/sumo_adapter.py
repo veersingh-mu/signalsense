@@ -19,7 +19,6 @@ from .simulator import Junction, Vehicle
 NET = Path(__file__).parent / "sumo" / "junction.net.xml"
 ARMS = "NESW"
 LIGHT = {"green": "G", "amber": "y", "all_red": "r"}
-EXIT_AFTER = {"left": 1, "straight": 2, "right": 3}   # arms clockwise from the approach
 ACCEL = {"two_wheeler": 3.0, "auto": 1.8, "car": 2.6, "bus": 1.2, "truck": 1.1, "ambulance": 2.6}
 
 
@@ -62,6 +61,10 @@ def _shutdown(connection, process) -> None:
         process.kill()
 
 
+def v_at_line(v: Vehicle, phase: int) -> bool:
+    return v.approach == phase and v.x < C.NEAR_STOP_LINE_M / 4
+
+
 class SumoJunction(Junction):
     def __init__(self, scenario, demand, controller, seed: int = C.DEFAULT_SEED):
         super().__init__(scenario, demand, controller)
@@ -92,7 +95,7 @@ class SumoJunction(Junction):
     def _prepare(self) -> None:
         s = self.sumo
         self.arm_length = [s.lane.getLength(f"{n}_in_0") for n in ARMS]
-        self.links = [ARMS.index(link[0][0][0]) for link in s.trafficlight.getControlledLinks("C")]
+        self.links = [(ARMS.index(link[0][0][0]), ARMS.index(link[0][1][0])) for link in s.trafficlight.getControlledLinks("C")]
         for kind, length in C.LENGTH_M.items():
             s.vehicletype.copy("DEFAULT_VEHTYPE", kind)
             s.vehicletype.setLength(kind, length)
@@ -100,7 +103,7 @@ class SumoJunction(Junction):
             s.vehicletype.setMaxSpeed(kind, C.SPEED_MPS)
             s.vehicletype.setAccel(kind, ACCEL[kind])
         for i, n in enumerate(ARMS):
-            for turn, k in EXIT_AFTER.items():
+            for turn, k in C.EXIT_AFTER.items():
                 s.route.add(f"{n}_{turn}", [f"{n}_in", f"{ARMS[(i + k) % 4]}_out"])
 
     def step(self) -> None:
@@ -121,7 +124,9 @@ class SumoJunction(Junction):
 
     def _move(self) -> None:
         s, light = self.sumo, LIGHT[self.light]
-        s.trafficlight.setRedYellowGreenState("C", "".join(light if a == self.phase else "r" for a in self.links))
+        # A turn across people who are crossing stays red until they have cleared it
+        held = [(to - a) % 4 != 2 and self.t < self.yield_until[to] for a, to in self.links]
+        s.trafficlight.setRedYellowGreenState("C", "".join(light if a == self.phase and not h else "r" for (a, _), h in zip(self.links, held)))
         s.simulationStep()
         self.collisions += s.simulation.getCollidingVehiclesNumber()
 
@@ -160,3 +165,4 @@ class SumoJunction(Junction):
         for arm in self.lanes:
             for row in arm:
                 row.sort(key=lambda v: v.x)
+                self.yield_s += bool(row) and self.light == "green" and v_at_line(row[0], self.phase) and self.must_yield(row[0])

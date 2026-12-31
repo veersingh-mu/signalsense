@@ -132,6 +132,7 @@ def metric_strip(f, a):
         cell("Vehicles cleared", f.throughput, a.throughput, "", 0, True),
         cell("Longest wait", f.max_wait, a.max_wait, " s", 0),
         cell("Pedestrian wait", f.ped_wait, a.ped_wait, " s"),
+        cell("Longest pedestrian wait", f.ped_max_wait, a.ped_max_wait, " s", 0),
     ])
 
 
@@ -229,6 +230,7 @@ def live():
         top = max(10, *(adaptive.queue_pcu(a) for a in range(4)))
         ui.style(fig, 250, "PCU").update_yaxes(range=[0, top * 1.1])
         live_chart(fig, "demand_chart")
+        st.caption("Waiting to cross, by crosswalk: " + ", ".join(f"{a} {adaptive.crosswalk_queue(i)}" for i, a in enumerate(C.APPROACHES)))
         if ctrl.forecaster.model is None:
             st.caption("Using the moving-average forecast")
         else:

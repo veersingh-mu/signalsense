@@ -38,6 +38,7 @@ class Vehicle:
 class Pedestrian:
     id: int
     arrived_at: int
+    crosswalk: int = 0
     served_at: int | None = None
 
 
@@ -82,6 +83,11 @@ class Junction:
         self.readings = [None] * 4
         self.arrived_pcu = [0.0] * 4
         self.released = 0
+        # People may cross two arms beside through traffic; turning vehicles then give way
+        self.walk_beside: list[int] = []
+        self.yield_until, self.crosswalk_clear = [0] * 4, [0] * 4
+        self.yield_s = 0
+        self.stepped_off = [0] * 4
         self.queue_sum = 0.0
         self.queue_history: list[float] = []
         self.decisions: list[Decision] = []
@@ -178,7 +184,8 @@ class Junction:
             self._spawn(approach, "ambulance", turn)
         self._pending = []
         while self._pi < len(peds) and peds[self._pi] == self.t:
-            p = Pedestrian(len(self.pedestrians), self.t)
+            walks = self.demand.crosswalks
+            p = Pedestrian(len(self.pedestrians), self.t, walks[self._pi] if walks else self._pi % 4)
             self.pedestrians.append(p)
             self.waiting_peds.append(p)
             self._pi += 1
@@ -220,18 +227,48 @@ class Junction:
             lane.append(v)
 
     def _can_release(self, a: int, i: int, lane: list[Vehicle]) -> bool:
-        return (self.light == "green" and self.phase == a and bool(lane)
-                and lane[0].x <= C.STOP_LINE_TOLERANCE_M
-                and self.t - self.since >= C.START_LOSS_S
-                and self.t >= self.next_release[a][i])
+        ready = (self.light == "green" and self.phase == a and bool(lane)
+                 and lane[0].x <= C.STOP_LINE_TOLERANCE_M
+                 and self.t - self.since >= C.START_LOSS_S
+                 and self.t >= self.next_release[a][i])
+        if ready and self.must_yield(lane[0]):
+            self.yield_s += 1
+            return False
+        return ready
+
+    def must_yield(self, v: Vehicle) -> bool:
+        """Turning vehicles give way to people on the crosswalk they turn into."""
+        return v.turn != "straight" and self.t < self.yield_until[(v.approach + C.EXIT_AFTER[v.turn]) % 4]
+
+    def crosswalk_queue(self, c: int) -> int:
+        return sum(p.crosswalk == c for p in self.waiting_peds)
 
     def _serve_pedestrians(self) -> None:
-        self.served_now = 0
-        if self.phase == C.PED and self.light == "green" and self.t - self.since < C.PED_WALK_S:
-            for p in self.waiting_peds:
-                p.served_at = self.t
+        self.served_now, self.stepped_off = 0, [0] * 4
+        into = self.t - self.since
+        if self.light != "green" or into >= C.PED_WALK_S:
+            return
+        if self.phase == C.PED:
             self.served_now = len(self.waiting_peds)
-            self.waiting_peds = []
+            self._step_off(range(4))
+            return
+        if into == 0:       # the crosswalks beside this traffic, unless an ambulance is about to need the junction
+            beside = ((self.phase + 1) % 4, (self.phase + 3) % 4)
+            clear = self.controller.emergency_approach is None
+            self.walk_beside = [c for c in beside if clear and self.crosswalk_queue(c)]
+            self._step_off(self.walk_beside)
+        else:               # latecomers join only while the vehicles are still held
+            self._step_off([c for c in self.walk_beside if self.t < self.yield_until[c]])
+
+    def _step_off(self, crosswalks) -> None:
+        going = [p for p in self.waiting_peds if p.crosswalk in crosswalks]
+        for p in going:
+            p.served_at = self.t
+            self.stepped_off[p.crosswalk] += 1
+            self.crosswalk_clear[p.crosswalk] = self.t + C.PED_CROSS_S
+            if self.phase != C.PED:
+                self.yield_until[p.crosswalk] = self.t + C.TURN_YIELD_S
+        self.waiting_peds = [p for p in self.waiting_peds if p.crosswalk not in crosswalks]
 
     def _sense(self) -> None:
         window, failed = self.scenario.sensor_fail, self.scenario.sensor_fail_approach
@@ -243,6 +280,9 @@ class Junction:
 
     def _signals(self) -> None:
         if self.light == "green":
+            # Nobody is caught on a crosswalk: the next green waits until the last person has reached the kerb
+            if self.phase != C.PED and self.t + 1 + C.AMBER_S + C.ALL_RED_S < max(self.crosswalk_clear):
+                return
             choice = self._operator() if self.forced else self.controller.decide(self)
             if choice is None or choice.phase == self.phase:
                 return
@@ -304,6 +344,7 @@ class Junction:
             "queue": [round(self.queue_pcu(a), 1) for a in range(4)],
             "peds": len(self.waiting_peds),
             "served": self.served_now,
+            "beside": [0] * 4 if self.phase == C.PED else list(self.stepped_off),
             "vehicles": [[v.id, v.kind, a, v.lane, round(v.x, 1)] for a in range(4) for v in self.lane_vehicles(a)],
             "released": [[v.id, v.kind, v.approach, v.lane, v.turn, v.released_at] for v in self.released_now],
             "sensor_ok": [m != "fallback" for m in getattr(self.controller, "modes", [])] or list(self.sensor_ok),

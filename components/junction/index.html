@@ -68,6 +68,7 @@ function receive(args) {
       const before = frames[frames.length - 1][v.key].index;
       for (const r of s.released) v.out.set(r[0], { from: before.get(r[0])?.[4] || 0, kind: r[1], a: r[2], lane: r[3], turn: r[4], at: f.t - 1, id: r[0] });
       for (let i = 0; i < Math.min(s.served, 24); i++) v.walkers.push({ at: f.t - 1 + i % 6 * .35, side: (i + f.t) % 4, dir: i % 2, lat: (i * 37 % 10) / 10 });
+      (s.beside || []).forEach((n, side) => { for (let i = 0; i < Math.min(n, 12); i++) v.walkers.push({ at: f.t - 1 + i % 6 * .15, side, dir: i % 2, lat: (i * 37 % 10) / 10 }); });
     }
     frames.push(f);
   }

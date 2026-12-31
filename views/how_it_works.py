@@ -51,7 +51,9 @@ with st.container(key="panel_score"):
 
 with ui.section("safety", "Safety rules"):
     st.markdown(f"""
-- Only one approach has green at a time, and no vehicle is released while pedestrians cross.
+- Only one approach has green at a time.
+- During the pedestrian phase, no vehicle is released and all four crosswalks open.
+- When a road has green, people can also cross the two arms beside it. Vehicles turning into those arms wait until they are clear, and the next green waits until nobody is left on the crosswalk.
 - Every vehicle green is followed by {C.AMBER_S} s of amber and {C.ALL_RED_S} s of all-red. Nothing shortens these, including an ambulance.
 - Every vehicle green lasts at least {C.MIN_GREEN} s.
 - Pedestrians get {C.PED_PHASE_S} s: {C.PED_WALK_S} s to start and {C.PED_PHASE_S - C.PED_WALK_S} s to finish crossing.

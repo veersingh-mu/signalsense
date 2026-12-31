@@ -21,6 +21,7 @@ class Demand:
     pedestrians: tuple[int, ...]
     duration: int
     seed: int = 0
+    crosswalks: tuple[int, ...] = ()      # which arm each pedestrian wants to cross
 
 
 def average_pcu(mix: dict[str, float]) -> float:
@@ -46,4 +47,6 @@ def generate(scenario: C.Scenario, seed: int, duration: int = C.DEFAULT_DURATION
                 vehicles.append(Arrival(t, a, kind, turn_rng.choices(turns, turn_shares)[0]))
         if rng.random() < scenario.ped_per_h / 3600:
             pedestrians.append(t)
-    return Demand(tuple(vehicles), tuple(pedestrians), duration, seed)
+    walk_rng = random.Random(f"crosswalks-{seed}")
+    crosswalks = walk_rng.choices(range(4), scenario.ped_share, k=len(pedestrians))
+    return Demand(tuple(vehicles), tuple(pedestrians), duration, seed, tuple(crosswalks))

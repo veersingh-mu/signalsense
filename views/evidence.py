@@ -11,7 +11,9 @@ NAMES = {s.id: s.name for s in C.SCENARIOS.values()}
 TICKS = {s: n.replace(" (", "<br>(").replace(" ", "<br>", 1) if len(n) > 12 else n for s, n in NAMES.items()}
 LABELS = {**C.CONTROLLERS, C.NO_FALLBACK: "Adaptive, no fallback"}
 METRICS = {"avg_wait": "Average wait (s)", "queue_pcu": "Average queue (PCU)", "throughput": "Vehicles cleared",
-           "max_wait": "Longest wait (s)", "ped_wait": "Pedestrian wait (s)"}
+           "max_wait": "Longest wait (s)", "ped_wait": "Pedestrian wait (s)",
+           "ped_max_wait": "Longest pedestrian wait (s)", "yield_s": "Turning traffic held for pedestrians (s)"}
+MAIN = [m for m in METRICS if m != "yield_s"]          # more yielding is a cost of serving people, not a fault
 
 
 def experiment(seeds):
@@ -72,7 +74,7 @@ with st.container(key="panel_seeds"):
 
 with st.container(key="panel_table"):
     st.subheader("All measures", anchor=False)
-    table = mean[list(METRICS)].reset_index()
+    table = mean[MAIN].reset_index()
     table["scenario"] = pd.Categorical(table.scenario, order, ordered=True)
     table["controller"] = pd.Categorical(table.controller.map(C.CONTROLLERS), list(C.CONTROLLERS.values()), ordered=True)
     table = table.sort_values(["scenario", "controller"])
@@ -82,12 +84,22 @@ with st.container(key="panel_table"):
              lamps=("Controller", ui.COLOURS))
     trade = []
     for s in order:
-        for m, label in METRICS.items():
+        for m, label in ((m, METRICS[m]) for m in MAIN):
             for other in ("fixed", "tuned"):
                 x, y = mean.loc[(s, "adaptive"), m], mean.loc[(s, other), m]
                 if (y - x if m == "throughput" else x - y) > 0.05:
                     trade.append(f"- **Trade-off, {NAMES[s]}:** {label[0].lower() + label[1:]} is {x:.1f} with Adaptive and {y:.1f} with {C.CONTROLLERS[other]}.")
     st.markdown("\n".join(trade) if trade else "Adaptive was not worse than either baseline on any measure in these runs.")
+
+with ui.section("walk", "Fair to people on foot"):
+    both = [s for s in order if mean.loc[(s, "adaptive"), "avg_wait"] < mean.loc[(s, "fixed"), "avg_wait"]
+            and mean.loc[(s, "adaptive"), "ped_wait"] < mean.loc[(s, "fixed"), "ped_wait"]]
+    st.markdown(f"Adaptive cut the average wait for vehicles and for pedestrians in {len(both)} of {len(order)} scenarios against Fixed. "
+                "The last column is the time turning vehicles held their lane to let people cross. It is part of the vehicle wait.")
+    ui.table(pd.DataFrame([{"Scenario": NAMES[s], "Controller": LABELS[k], "Vehicle wait (s)": mean.loc[(s, k), "avg_wait"],
+                            "Longest vehicle wait (s)": mean.loc[(s, k), "max_wait"], "Pedestrian wait (s)": mean.loc[(s, k), "ped_wait"],
+                            "Longest pedestrian wait (s)": mean.loc[(s, k), "ped_max_wait"], "Turning traffic held (s)": mean.loc[(s, k), "yield_s"]}
+                           for s in order for k in ("fixed", "adaptive")]), "walk_table", lamps=("Controller", ui.COLOURS))
 
 with ui.section("fallback", "When the sensors are wrong"):
     cases = [s for s in ("noisy", "sensor_failure") if (s, C.NO_FALLBACK) in every.index]
@@ -98,7 +110,7 @@ with ui.section("fallback", "When the sensors are wrong"):
         for s in cases:
             for k in ("fixed", C.NO_FALLBACK, "adaptive"):
                 rows.append({"Scenario": NAMES[s], "Controller": "Adaptive with fallback" if k == "adaptive" else LABELS[k],
-                             **{label: every.loc[(s, k), m] for m, label in METRICS.items() if m != "queue_pcu"}})
+                             **{label: every.loc[(s, k), m] for m, label in METRICS.items() if m not in ("queue_pcu", "yield_s", "ped_max_wait")}})
             x, y = every.loc[(s, "adaptive"), "avg_wait"], every.loc[(s, C.NO_FALLBACK), "avg_wait"]
             result = "made no real difference" if abs(x - y) < 0.5 else "helped" if x < y else "cost a little"
             words.append(f"- **{NAMES[s]}:** the fallback {result}. Average wait was {x:.1f} s with it and {y:.1f} s without it.")
@@ -119,7 +131,7 @@ if SUMO_EVIDENCE_PATH.exists():
                          for k, label in C.CONTROLLERS.items()])
         ui.chart(ui.style(fig, 320, "Average wait (s)"), "sumo_chart")
         worse = [f"{label[0].lower() + label[1:]} in {NAMES[s]} ({sm.loc[(s, 'adaptive'), m]:.1f} against {sm.loc[(s, o), m]:.1f} with {C.CONTROLLERS[o]})"
-                 for s in order for m, label in METRICS.items() for o in ("fixed", "tuned")
+                 for s in order for m, label in ((m, METRICS[m]) for m in MAIN) for o in ("fixed", "tuned")
                  if (sm.loc[(s, o), m] - sm.loc[(s, "adaptive"), m]) * (1 if m == "throughput" else -1) > 0.05]
         if worse:
             st.markdown("**Trade-offs in SUMO:** " + "; ".join(worse) + ".")

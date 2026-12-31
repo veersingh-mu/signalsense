@@ -20,6 +20,7 @@ STANDARD_MIX = {"two_wheeler": 0.45, "auto": 0.15, "car": 0.30, "bus": 0.05, "tr
 TWO_WHEELER_MIX = {"two_wheeler": 0.60, "auto": 0.18, "car": 0.12, "bus": 0.06, "truck": 0.04}
 MIXES = {"Standard": STANDARD_MIX, "Two-wheeler-heavy": TWO_WHEELER_MIX}
 TURN_SHARE = {"left": 0.2, "straight": 0.6, "right": 0.2}
+EXIT_AFTER = {"left": 1, "straight": 2, "right": 3}   # arms clockwise from the approach a vehicle came in on
 
 # Road and vehicle movement
 LANES = 2
@@ -37,6 +38,8 @@ AMBER_S = 3
 ALL_RED_S = 2
 PED_PHASE_S = 20
 PED_WALK_S = 8
+PED_CROSS_S = 12          # time to reach the far kerb
+TURN_YIELD_S = 6          # turning vehicles wait until people have cleared the lanes they turn into
 
 # Adaptive controller
 A_QUEUE = 0.5
@@ -47,7 +50,7 @@ MIN_GREEN = 7
 MAX_GREEN = 60
 GUARD_MIN_GREEN = 20
 STARVATION_LIMIT = 180
-PED_WAIT_LIMIT = 120
+PED_WAIT_LIMIT = 60
 PREDICT_HORIZON = 15
 SENSOR_RECOVERY = 10
 MIN_SWITCH_SCORE = 0.02
@@ -111,6 +114,7 @@ class Scenario:
     sensor_fail: tuple[int, int] | None = None
     sensor_fail_approach: int = 1
     sensor_noise: float = 0.0
+    ped_share: tuple[float, ...] = (0.25, 0.25, 0.25, 0.25)      # of pedestrians, by crosswalk
 
 
 SCENARIOS = {s.id: s for s in [
@@ -122,4 +126,6 @@ SCENARIOS = {s.id: s for s in [
              (600, 550, 450, 400), STANDARD_MIX, 400, (300, 600)),
     Scenario("noisy", "Noisy sensors (35% error)", "Peak traffic, but every count is wrong by 35% on average.",
              (600, 550, 450, 400), STANDARD_MIX, 400, sensor_noise=0.35),
+    Scenario("school", "School crossing peak", "Busy roads and 1,500 pedestrians an hour, over half of them at the East crosswalk.",
+             (500, 400, 400, 300), STANDARD_MIX, 1500, ped_share=(0.10, 0.55, 0.10, 0.25)),
 ]}

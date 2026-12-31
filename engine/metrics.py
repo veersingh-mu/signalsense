@@ -13,6 +13,8 @@ class MetricSnapshot:
     max_wait: int
     throughput: int
     ped_wait: float
+    ped_max_wait: int
+    yield_s: int              # seconds a turning vehicle held its lane to let people cross
     idle_fuel_l: float
     co2_kg: float
     ambulance_wait: float | None = None
@@ -34,6 +36,8 @@ def compute(j) -> MetricSnapshot:
         max_wait=max(waits, default=0),
         throughput=j.released,
         ped_wait=sum(peds) / len(peds) if peds else 0.0,
+        ped_max_wait=max(peds, default=0),
+        yield_s=j.yield_s,
         idle_fuel_l=sum(x for _, x in litres),
         co2_kg=sum(x * C.CO2_KG_PER_L[k] for k, x in litres),
         ambulance_wait=sum(ambulances) / len(ambulances) if ambulances else None,
