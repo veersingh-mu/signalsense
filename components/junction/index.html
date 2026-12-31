@@ -4,25 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SignalSense live junctions</title>
+<link rel="stylesheet" href="../components.panels/tokens.css">
 <link rel="stylesheet" href="../components.panels/grid.css">
 <style>
   @font-face { font-family: "Chivo Mono"; font-weight: 500; src: url(../components.panels/fonts/chivo-mono-latin-500-normal.woff2) format("woff2"); }
   @font-face { font-family: "Chivo Mono"; font-weight: 800; src: url(../components.panels/fonts/chivo-mono-latin-800-normal.woff2) format("woff2"); }
-  :root { color-scheme: light; --font: "Chivo Mono", ui-monospace, Consolas, monospace; --ink: #0A0D13; --quiet: #525A66; --card: #FBFDFF; --paper: #EDF0F4; --amber: #F4B52B; --alert: #C62828; --caution: #0A0D13; }
+  :root { color-scheme: light; --font: "Chivo Mono", ui-monospace, Consolas, monospace; --ink: var(--color-text-primary); --quiet: var(--color-text-secondary); --paper: var(--color-background-body); --line: var(--color-border); --accent: var(--color-accent); }
   html, body { overflow-x: clip; }
   * { box-sizing: border-box; }
   body { margin: 0; font-variant-ligatures: none; font-family: var(--font); color: var(--ink); background: transparent; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--grid-gap); align-items: start; }
-  .panel { background: var(--card); border: 2px solid var(--ink); overflow: hidden; min-width: 0; }
-  .head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-16); min-height: 48px; border-bottom: 2px solid var(--ink); }
-  .panel + .panel .head { background: var(--ink); color: var(--card); }
-  .panel + .panel .state { color: var(--amber); }
-  .title { font-size: 15px; font-weight: 800; }
-  .state { font-size: 13px; color: var(--quiet); text-align: right; font-variant-numeric: tabular-nums; }
+  .panel { background: var(--paper); border: 2px solid var(--line); overflow: hidden; min-width: 0; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-16); min-height: 48px; border-bottom: 2px solid var(--line); }
+  .panel + .panel .head { background: var(--ink); color: var(--paper); }
+  .panel + .panel .state { color: var(--paper); }
+  .title { font-size: var(--type-body); font-weight: 800; }
+  .state { font-size: var(--type-label); color: var(--quiet); text-align: right; font-variant-numeric: tabular-nums; }
   canvas { display: block; width: 100%; aspect-ratio: 1.2; }
-  .note { padding: var(--space-8) var(--space-16); font-size: 13px; color: var(--quiet); min-height: 40px; border-top: 2px solid var(--ink); }
-  .note.emergency { color: var(--alert); font-weight: 800; }
-  .note.fallback { color: var(--caution); background: var(--amber); font-weight: 800; }
+  .note { padding: var(--space-8) var(--space-16); font-size: var(--type-label); color: var(--quiet); min-height: 40px; border-top: 2px solid var(--line); }
+  .note:is(.emergency, .fallback) { color: var(--paper); background: var(--ink); font-weight: 800; }
   @media (max-width: 700px) { .head { min-height: 60px; } .note { min-height: 48px; } }
   @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
 </style>
@@ -42,9 +42,11 @@ const NAMES = ["North", "East", "South", "West", "Pedestrians"];
 const HEAD = [[0, 1], [-1, 0], [0, -1], [1, 0]];
 const leftOf = ([x, y]) => [y, -x];           // India drives on the left
 const LANE = 4.2, HALF = LANE * 2, STOP = HALF + 7, VIEW = 64;   // metres
-const SIGNAL = { green: "#23A05A", amber: "#F0A81C", all_red: "#D93A3A" };
+// The drawing uses the page's own colours. Vehicle types differ by shape; only the signal lamps have a colour of their own.
+const css = getComputedStyle(document.documentElement), token = name => css.getPropertyValue(name).trim();
+const [INK, QUIET, LINE, PAPER, ACCENT] = ["text-primary", "text-secondary", "border", "background-body", "accent"].map(n => token("--color-" + n));
+const SIGNAL = { green: token("--signal-green"), amber: token("--signal-amber"), all_red: token("--signal-red") };
 const SHAPE = { two_wheeler: [3.1, 1.4], auto: [3.2, 1.7], car: [4.4, 2.0], bus: [10.5, 2.7], truck: [8.5, 2.6], ambulance: [5.5, 2.3] };
-const CAR_COLOURS = ["#7FA6C9", "#C9CED6", "#A98F78", "#8D9A86", "#B7848C"];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const laneOffset = lane => (1.5 - lane) * LANE;   // lane 0 is the kerb lane
 const add = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k];
@@ -101,25 +103,25 @@ function drawVehicle(c, kind, id, front, dir, now) {
   c.translate(-len, 0);
   const box = (x, y, w, h, fill, r = .35) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
   if (kind === "two_wheeler") {
-    box(0, -.35, len, .7, "#E8EBF0", .3); box(.9, -wid / 2, 1.1, wid, ["#D9A15B", "#8FB3D9", "#C98B8B"][id % 3], .4);
+    box(0, -.35, len, .7, LINE, .3); box(.9, -wid / 2, 1.1, wid, PAPER, .4);
   } else if (kind === "auto") {
-    box(0, -wid / 2, len, wid, "#2F7D4F", .5); box(.3, -wid / 2, len * .62, wid, "#F2C53D", .4);
+    box(0, -wid / 2, len, wid, LINE, .5); box(.3, -wid / 2, len * .62, wid, PAPER, .4);
   } else if (kind === "car") {
-    box(0, -wid / 2, len, wid, CAR_COLOURS[id % CAR_COLOURS.length], .6); box(1, -wid / 2 + .25, 2, wid - .5, "#39424F", .3);
+    box(0, -wid / 2, len, wid, id % 2 ? LINE : PAPER, .6); box(1, -wid / 2 + .25, 2, wid - .5, INK, .3);
   } else if (kind === "bus") {
-    box(0, -wid / 2, len, wid, "#C4573A", .4); box(.6, -wid / 2 + .5, len - 1.8, wid - 1, "#E9DCCB", .3); box(len - .9, -wid / 2 + .3, .6, wid - .6, "#39424F", .2);
+    box(0, -wid / 2, len, wid, PAPER, .4); box(.6, -wid / 2 + .5, len - 1.8, wid - 1, LINE, .3); box(len - .9, -wid / 2 + .3, .6, wid - .6, INK, .2);
   } else if (kind === "truck") {
-    box(0, -wid / 2, len - 2.3, wid, "#9A7B55", .2); box(len - 2, -wid / 2 + .1, 2, wid - .2, "#4E7490", .4);
+    box(0, -wid / 2, len - 2.3, wid, LINE, .2); box(len - 2, -wid / 2 + .1, 2, wid - .2, PAPER, .4);
   } else {
-    box(0, -wid / 2, len, wid, "#FFFFFF", .4);
-    box(1.1, -.22, 1.5, .44, "#D01F1F", 0); box(1.63, -.75, .44, 1.5, "#D01F1F", 0);
+    box(0, -wid / 2, len, wid, PAPER, .4);
+    box(1.1, -.22, 1.5, .44, ACCENT, 0); box(1.63, -.75, .44, 1.5, ACCENT, 0);
     const flash = calm.matches || Math.floor(now / 250) % 2;
-    box(3.6, -wid / 2 + .2, .6, wid / 2 - .2, flash ? "#D01F1F" : "#2D6BE0", .1); box(3.6, 0, .6, wid / 2 - .2, flash ? "#2D6BE0" : "#D01F1F", .1);
+    box(3.6, -wid / 2 + .2, .6, wid / 2 - .2, flash ? ACCENT : INK, .1); box(3.6, 0, .6, wid / 2 - .2, flash ? INK : ACCENT, .1);
   }
   c.restore();
 }
 
-function label(c, text, x, y, size, align = "center", fill = "#0A0D13", back = "#FBFDFF") {
+function label(c, text, x, y, size, align = "center", fill = INK, back = PAPER) {
   c.font = `500 ${size}px "Chivo Mono", ui-monospace, monospace`;
   c.textAlign = "left"; c.textBaseline = "middle";
   const w = c.measureText(text).width, p = size * .45;
@@ -136,22 +138,22 @@ function draw(view, a, b, mix, now) {
   const c = cv.getContext("2d"), px = box / (VIEW * 2);
   const s = a[view.key], e = b[view.key];
   c.setTransform(dpr * px, 0, 0, dpr * px, box * dpr / 2, tall * dpr / 2);
-  c.fillStyle = "#D5DAE1"; c.fillRect(-VIEW, -VIEW, VIEW * 2, VIEW * 2);
-  c.fillStyle = "#EDF0F4"; const kerb = HALF + 1.4;
+  c.fillStyle = PAPER; c.fillRect(-VIEW, -VIEW, VIEW * 2, VIEW * 2);
+  c.fillStyle = LINE; const kerb = HALF + .7;
   c.fillRect(-kerb, -VIEW, kerb * 2, VIEW * 2); c.fillRect(-VIEW, -kerb, VIEW * 2, kerb * 2);
-  c.fillStyle = "#14181F";
+  c.fillStyle = INK;
   c.fillRect(-HALF, -VIEW, HALF * 2, VIEW * 2); c.fillRect(-VIEW, -HALF, VIEW * 2, HALF * 2);
 
   for (let i = 0; i < 4; i++) {
     const h = HEAD[i], l = leftOf(h), at = (back, side) => add(add([0, 0], h, -back), l, side);
     const line = (p, q, w, colour, dash = []) => { c.strokeStyle = colour; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); c.moveTo(...p); c.lineTo(...q); c.stroke(); c.setLineDash([]); };
-    line(at(STOP, 0), at(VIEW, 0), .35, "#F4B52B");
-    line(at(STOP, LANE), at(VIEW, LANE), .22, "#AEB6C2", [3, 4]);
-    line(at(STOP, -LANE), at(VIEW, -LANE), .22, "#AEB6C2", [3, 4]);
-    line(at(STOP, 0), at(STOP, HALF), .7, "#FFFFFF");
-    for (let k = -HALF + .7; k < HALF; k += 1.7) line(at(HALF + 1.6, k + .3), at(HALF + 5, k + .3), .85, "#E8ECF1");
+    line(at(STOP, 0), at(VIEW, 0), .35, PAPER);
+    line(at(STOP, LANE), at(VIEW, LANE), .22, LINE, [3, 4]);
+    line(at(STOP, -LANE), at(VIEW, -LANE), .22, LINE, [3, 4]);
+    line(at(STOP, 0), at(STOP, HALF), .7, PAPER);
+    for (let k = -HALF + .7; k < HALF; k += 1.7) line(at(HALF + 1.6, k + .3), at(HALF + 5, k + .3), .85, PAPER);
     if (s.emergency === i) {
-      c.strokeStyle = "#B3261E"; c.lineWidth = 1; const p = at(STOP, -.2), q = at(VIEW - 1, HALF + .6);
+      c.strokeStyle = ACCENT; c.lineWidth = 1; const p = at(STOP, -.2), q = at(VIEW - 1, HALF + .6);
       c.strokeRect(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
     }
   }
@@ -177,7 +179,7 @@ function draw(view, a, b, mix, now) {
   }
 
   // Pedestrians: waiting at the corners, then crossing on the zebra
-  c.fillStyle = "#6B3FA0";
+  c.fillStyle = INK;
   const corner = HALF + 2.6, wait = Math.min(s.peds, 32);
   for (let i = 0; i < wait; i++) {
     const k = i % 4, n = Math.floor(i / 4), sx = k % 2 ? 1 : -1, sy = k > 1 ? 1 : -1;
@@ -189,28 +191,30 @@ function draw(view, a, b, mix, now) {
     if (u < 0 || u > 1) continue;
     const h = HEAD[w.side], across = (w.dir ? 1 : -1) * (HALF + 1) * (1 - 2 * u);
     const p = add(add([0, 0], h, -(HALF + 2.2 + w.lat * 2.2)), leftOf(h), across);
-    c.fillStyle = "#FFFFFF"; c.beginPath(); c.arc(p[0], p[1], .95, 0, 7); c.fill();
-    c.fillStyle = "#6B3FA0"; c.beginPath(); c.arc(p[0], p[1], .7, 0, 7); c.fill();
+    c.fillStyle = PAPER; c.beginPath(); c.arc(p[0], p[1], 1.05, 0, 7); c.fill();
+    c.fillStyle = INK; c.beginPath(); c.arc(p[0], p[1], .7, 0, 7); c.fill();
   }
 
   // Signal heads and labels use CSS pixels so text stays readable at any size
   c.setTransform(dpr, 0, 0, dpr, box * dpr / 2, tall * dpr / 2);
-  const font = Math.max(11, Math.min(13, box / 40));
+  const font = parseFloat(getComputedStyle(view.note).fontSize);     // --type-label, in pixels
   for (let i = 0; i < 4; i++) {
     const h = HEAD[i], l = leftOf(h), light = s.phase === i ? s.light : "all_red";
     const p = add(add([0, 0], h, -(STOP + 1.5) * px), l, (HALF + 4.2) * px), r = Math.max(6, 2.3 * px);
-    c.fillStyle = "#0A0D13"; c.beginPath(); c.arc(p[0], p[1], r + 3, 0, 7); c.fill();
+    c.fillStyle = INK; c.beginPath(); c.arc(p[0], p[1], r + 3, 0, 7); c.fill();
     c.fillStyle = SIGNAL[light]; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill();
-    c.fillStyle = "#fff"; c.font = `800 ${r * 1.25}px "Chivo Mono"`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = INK; c.font = `800 ${r * 1.25}px "Chivo Mono"`; c.textAlign = "center"; c.textBaseline = "middle";
     c.fillText(light === "green" ? "G" : light === "amber" ? "A" : "R", p[0], p[1] + .5);
     const edge = tall / 2 - font * 1.6, q = s.sensor_ok[i] || view.key === "fixed" ? `${s.queue[i]} PCU` : "No reliable count";
-    const text = `${NAMES[i]}: ${q}`;
-    if (i === 0) label(c, text, -(HALF + 3) * px, -edge, font, "right");
-    if (i === 2) label(c, text, (HALF + 3) * px, edge, font, "left");
-    if (i === 1) label(c, text, box / 2 - 12, (HALF + 5) * px, font, "right");
-    if (i === 3) label(c, text, -box / 2 + 12, -(HALF + 5) * px, font, "left");
+    // A long message takes a second line, so it stays clear of the road and the frame
+    const lines = q.endsWith("count") ? [`${NAMES[i]}:`, q] : [`${NAMES[i]}: ${q}`], step = font * 1.6;
+    const put = (x, y, up, align) => lines.forEach((t, k) => label(c, t, x, y + (up ? k - lines.length + 1 : k) * step, font, align));
+    if (i === 0) put(-(HALF + 3) * px, -edge, false, "right");
+    if (i === 2) put((HALF + 3) * px, edge, true, "left");
+    if (i === 1) put(box / 2 - 12, (HALF + 5) * px, false, "right");
+    if (i === 3) put(-box / 2 + 12, -(HALF + 5) * px, true, "left");
   }
-  label(c, `Pedestrians waiting: ${s.peds}`, -box / 2 + 12, tall / 2 - font * 1.6, font, "left");
+  label(c, `Pedestrians waiting: ${s.peds}`, -box / 2 + (box < 380 ? 6 : 12), tall / 2 - font * 1.6, font, "left");
 
   const name = NAMES[s.phase], timing = s.remaining === null ? `${s.elapsed} s elapsed` : `${s.remaining} s left`;
   const text = s.light === "green" ? (s.phase === 4 ? `${s.walk ? "Walk" : "Finish crossing"}, ${timing}` : `${name} green, ${timing}`)

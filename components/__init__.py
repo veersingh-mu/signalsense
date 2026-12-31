@@ -13,10 +13,15 @@ crossroads = components.declare_component("crossroads", path=str(HERE / "crossro
 # A street video with counted vehicles boxed, and the signal decision for each second of it.
 camera_view = components.declare_component("camera", path=str(HERE / "camera"))
 
+# The first screen's fan of glass cards, drawn with Three.js. The source is frontend/hero.js.
+hero_fan = components.declare_component("hero", path=str(HERE / "hero"))
+
 # Panels made with the Astryx design system. The source is in frontend/.
 _panels = components.declare_component("panels", path=str(HERE / "panels"))
 TOKENS = (HERE / "panels" / "tokens.css").read_text(encoding="utf-8")
 GRID = (HERE / "panels" / "grid.css").read_text(encoding="utf-8")
+BUTTONS = (HERE / "buttons.js").read_text(encoding="utf-8")
+SCROLL = (HERE / "scroll.js").read_text(encoding="utf-8")
 GRID_OVERLAY = (HERE / "grid_overlay.js").read_text(encoding="utf-8")
 
 

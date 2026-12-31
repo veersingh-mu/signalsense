@@ -1,16 +1,19 @@
+import time
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from components import junction_view, live_chart, panel
+from components import hero_fan, junction_view, live_chart, panel
 from engine import config as C
 from engine import sumo_adapter
 from engine.explain import RULES, log_rows
 from services import external
 from views import state, ui
 
+HEADLINE = "Two signals, the\u00a0same traffic."
 SIMULATORS = {"builtin": "Built-in simulator", "sumo": "SUMO via TraCI"}
-BADGES = {"normal": ("green", ":material/check_circle:"), "degraded": ("orange", ":material/warning:"), "fallback": ("red", ":material/sensors_off:")}
+BADGES = {"normal": ("gray", ":material/check_circle:"), "degraded": ("gray", ":material/warning:"), "fallback": ("gray", ":material/sensors_off:")}
 STATUS = {"adaptive": "Adaptive", "emergency": "Emergency priority", "fallback": "Sensor fallback", "operator": "Operator override"}
 
 
@@ -114,25 +117,14 @@ def place_line(name):
                "Junction layout and traffic demand are simulated.")
 
 
-def difference(fixed, adaptive, unit, more_is_better=False):
-    d = adaptive - fixed
-    if abs(d) < 0.05:
-        return "Same"
-    better = (d > 0) == more_is_better
-    return f"{abs(d):.{0 if unit == '' else 1}f}{unit} {'more' if d > 0 else 'less'}{'' if better else ' (worse)'}"
-
-
 def metric_strip(f, a):
-    def cell(name, x, y, unit, digits=1, more=False):
-        return {"name": name, "value": f"{y:.{digits}f}", "unit": unit.strip(), "baseline": f"{x:.{digits}f}{unit}",
-                "change": difference(x, y, unit, more)}
     panel("metrics", "metrics", items=[
-        cell("Average wait", f.avg_wait, a.avg_wait, " s"),
-        cell("Average queue", f.queue_pcu, a.queue_pcu, " PCU"),
-        cell("Vehicles cleared", f.throughput, a.throughput, "", 0, True),
-        cell("Longest wait", f.max_wait, a.max_wait, " s", 0),
-        cell("Pedestrian wait", f.ped_wait, a.ped_wait, " s"),
-        cell("Longest pedestrian wait", f.ped_max_wait, a.ped_max_wait, " s", 0),
+        ui.measure("Average wait", f.avg_wait, a.avg_wait, " s"),
+        ui.measure("Average queue", f.queue_pcu, a.queue_pcu, " PCU"),
+        ui.measure("Vehicles cleared", f.throughput, a.throughput, "", 0, True),
+        ui.measure("Longest wait", f.max_wait, a.max_wait, " s", 0),
+        ui.measure("Pedestrian wait", f.ped_wait, a.ped_wait, " s"),
+        ui.measure("Longest pedestrian wait", f.ped_max_wait, a.ped_max_wait, " s", 0),
     ])
 
 
@@ -140,17 +132,28 @@ def hero(run):
     """One headline, one sentence, one button. It fills the first screen until a run starts."""
     ready = not run["running"] and run["fixed"].t == 0
     with st.container(key="hero_ready" if ready else "hero_live"):
+        if ready:
+            ui.sheet()
         st.markdown("SignalSense")
-        st.title("Two signals, the\u00a0same traffic.", anchor=False)
-        st.markdown("One follows a timer, the other responds.")
-        main, link = ui.grid("start", 2, 3, vertical_alignment="center")
+        if ready:
+            # The reveal plays once, when the app opens. This page redraws every second, so the mark stays on until it is over.
+            opened = st.session_state.setdefault("opened_at", time.monotonic())
+            ui.headline(HEADLINE, reveal=time.monotonic() - opened < 3)
+        else:
+            st.title(HEADLINE, anchor=False)
+        with st.container(key="hero_line"):
+            st.markdown("One follows a timer, the other responds.")
+        with st.container(key="hero_actions"):
+            main, link = ui.grid("start", 2, 3, vertical_alignment="center")
         if state.finished(run):
-            main.button("Run again", icon=":material/replay:", type="primary", width="stretch", on_click=run_again)
+            main.button("Run again", key="back_live", icon=":material/replay:", type="primary", width="stretch", on_click=run_again)
         elif run["running"]:
             main.button("Pause", icon=":material/pause:", type="primary", width="stretch", on_click=set_running, args=(False,))
         else:
-            main.button("Start", icon=":material/play_arrow:", type="primary", width="stretch", on_click=set_running, args=(True,))
+            main.button("Start", key="go_start", icon=":material/play_arrow:", type="primary", width="stretch", on_click=set_running, args=(True,))
         link.button("Run guided demo", type="tertiary", on_click=start_demo)
+        if ready:
+            hero_fan(key="hero_fan", default=None)
 
 
 def controls(run):
@@ -194,7 +197,8 @@ def live():
         change = f"{abs(1 - am.avg_wait / fm.avg_wait):.0%} {'lower' if am.avg_wait < fm.avg_wait else 'higher'}" if fm.avg_wait else "the same"
         panel("message", "complete", status="success",
               title=f"Run complete. SignalSense average wait was {am.avg_wait:.1f} s against {fm.avg_wait:.1f} s for fixed timing, {change}.")
-    roads, board = ui.grid("roads", 8, 4)
+    with st.container(key="story"):       # scroll.js holds this section still for one screen before a run starts
+        roads, board = ui.grid("roads", 8, 4)
     with roads:
         junction_view(run_id=run["id"], frames=run["frames"], speed=run["speed"], running=run["running"],
                       key="junction", default=None)
@@ -225,8 +229,8 @@ def live():
         st.subheader("Queue and predicted demand", anchor=False)
         predicted = ctrl.forecaster.display_forecast()
         fig = go.Figure([
-            go.Bar(name="Queued now", x=C.APPROACHES, y=[adaptive.queue_pcu(a) for a in range(4)], marker_color=ui.LIVE),
-            go.Bar(name="Predicted in next 15 s", x=C.APPROACHES, y=predicted, marker_color=ui.SOFT)])
+            go.Bar(name="Queued now", x=C.APPROACHES, y=[adaptive.queue_pcu(a) for a in range(4)], marker_color=ui.INK),
+            go.Bar(name="Predicted in next 15 s", x=C.APPROACHES, y=predicted, marker_color=ui.LINE)])
         top = max(10, *(adaptive.queue_pcu(a) for a in range(4)))
         ui.style(fig, 250, "PCU").update_yaxes(range=[0, top * 1.1])
         live_chart(fig, "demand_chart")
@@ -265,7 +269,7 @@ def decision_log(run):
         ui.table(pd.DataFrame({
             "Time (s)": shown.time_s, "From": shown.from_phase, "To": shown.phase,
             "Green (s)": ["Now" if pd.isna(g) else f"{g:.0f}" for g in shown.green_s], "Rule": shown.rule, "Reason": shown.reason}),
-            "log", wide="Reason", lamps=("Rule", {"Ambulance priority": "#C62828", "Sensor fallback": "#F4B52B", "Max-wait safeguard": "#7A3FB0", "Operator override": "#0A0D13"}))
+            "log", wide="Reason", lamps=("Rule", dict.fromkeys(("Ambulance priority", "Sensor fallback", "Max-wait safeguard", "Operator override"), ui.INK)))
 
 
 live()

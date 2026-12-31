@@ -2,24 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="../components.panels/tokens.css">
 <style>
   @font-face { font-family: "Chivo Mono"; font-weight: 500; src: url(../components.panels/fonts/chivo-mono-latin-500-normal.woff2) format("woff2"); }
   @font-face { font-family: "Chivo Mono"; font-weight: 800; src: url(../components.panels/fonts/chivo-mono-latin-800-normal.woff2) format("woff2"); }
-body { margin: 0; font-variant-ligatures: none; background: #FBFDFF; overflow: hidden; }</style>
-<script src="plotly.min.js"></script>
+body { margin: 0; font-variant-ligatures: none; background: var(--color-background-body); overflow: hidden; }</style>
 </head>
 <body><div id="chart"></div>
 <script>
 const post = (type, extra) => parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
-let height = 0;
+let height = 0, fig = null;
 window.addEventListener("message", ev => {
   if (!ev.data || ev.data.type !== "streamlit:render") return;
-  const fig = JSON.parse(ev.data.args.figure);
-  // react() updates the existing chart, so a refresh never blanks it
-  Plotly.react("chart", fig.data, fig.layout, { displayModeBar: false, responsive: true });
+  fig = JSON.parse(ev.data.args.figure);
+  draw();
   if (fig.layout.height !== height) { height = fig.layout.height; post("streamlit:setFrameHeight", { height }); }
 });
+function draw() {
+  if (!window.Plotly || !fig) return;
+  // react() updates the existing chart, so a refresh never blanks it
+  Plotly.react("chart", fig.data, fig.layout, { displayModeBar: false, responsive: true });
+}
 post("streamlit:componentReady", { apiVersion: 1 });
+// Plotly holds the browser up for a moment while it loads, so it waits until the headline has finished arriving
+Promise.allSettled(parent.document.getAnimations().filter(a => a.animationName === "rise").map(a => a.finished)).then(() =>
+  document.head.append(Object.assign(document.createElement("script"), { src: "plotly.min.js", onload: draw })));
 </script>
 </body>
 </html>

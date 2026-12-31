@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignalSense screens</title>
+<link rel="stylesheet" href="../components.panels/tokens.css">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
+  canvas, img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  img { object-fit: contain; }
+  canvas { opacity: 0; transition: opacity .3s; } canvas.on { opacity: 1; }
+</style>
+</head>
+<body>
+<script type="module">
+// The fan of glass cards is drawn by hero.js (source: frontend/hero.js). Without WebGL, or when the
+// visitor prefers reduced motion, a still picture of the same fan is shown and Three.js is never loaded.
+const post = (type, extra) => parent.postMessage({ isStreamlitMessage: true, type, ...extra }, "*");
+const ALT = "Five glass cards in a fan, each showing a screen of SignalSense";
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function still() { document.body.replaceChildren(Object.assign(new Image(), { src: "still.webp", alt: ALT })); }
+function webgl() { try { const c = document.createElement("canvas").getContext("webgl2"); c?.getExtension("WEBGL_lose_context")?.loseContext(); return !!c; } catch { return false; } }
+
+async function fan() {
+  const canvas = document.createElement("canvas"); canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", ALT);
+  document.body.replaceChildren(canvas);
+  try { const { start } = await import("./hero.js"); await start(canvas, { still: location.hash === "#still", onLost: still }); canvas.classList.add("on"); }
+  catch (error) { console.warn("Showing the still picture instead:", error.message); still(); }
+}
+calm.addEventListener("change", () => { if (calm.matches) still(); });
+post("streamlit:componentReady", { apiVersion: 1 });
+post("streamlit:setFrameHeight", { height: 300 });
+
+if (calm.matches || !webgl()) still();
+else {
+  // Text first: wait for the page's font, for the headline to finish arriving, then for a quiet moment
+  await parent.document.fonts.ready.catch(() => {});
+  await Promise.allSettled(parent.document.getAnimations().filter(a => a.animationName === "rise").map(a => a.finished));
+  (window.requestIdleCallback || setTimeout)(fan, { timeout: 1500 });
+}
+</script>
+</body>
+</html>

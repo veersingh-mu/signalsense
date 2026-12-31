@@ -44,7 +44,7 @@ st.title("Evidence", anchor=False)
 st.markdown("Every controller faces exactly the same vehicles and pedestrians for each scenario and seed")
 pick, again, get = ui.grid("controls", 3, 2, 3, vertical_alignment="bottom")
 seeds = pick.segmented_control("Seeds per scenario", [5, 10, 20], default=5, width="stretch") or 5
-if again.button("Run again", icon=":material/replay:", width="stretch"):
+if again.button("Run again", key="back_evidence", icon=":material/replay:", width="stretch"):
     st.session_state.evidence = experiment(seeds)
 if "evidence" in st.session_state:
     df = st.session_state.evidence
@@ -136,7 +136,7 @@ with ui.section("fallback", "When the sensors are wrong"):
             result = "made no real difference" if abs(x - y) < 0.5 else "helped" if x < y else "made waiting longer"
             words.append(f"- **{NAMES[s]}:** the fallback {result}. Average wait was {x:.1f} s with it and {y:.1f} s without it.")
         st.markdown("The same controller, with and without its data checks\n\n" + "\n".join(words))
-        ui.table(pd.DataFrame(rows), "fallback_table", lamps=("Controller", {**ui.COLOURS, "Adaptive with fallback": ui.LIVE, LABELS[C.NO_FALLBACK]: ui.SOFT}))
+        ui.table(pd.DataFrame(rows), "fallback_table", lamps=("Controller", {**ui.COLOURS, "Adaptive with fallback": ui.INK, LABELS[C.NO_FALLBACK]: ui.QUIET}))
 
 if SUMO_EVIDENCE_PATH.exists():
     with ui.section("sumo", "Checked in SUMO"):
@@ -151,11 +151,13 @@ if SUMO_EVIDENCE_PATH.exists():
                                 text=sw[k].round(0).astype(int), textposition="outside", cliponaxis=False)
                          for k, label in C.CONTROLLERS.items()])
         ui.chart(ui.style(fig, 320, "Average wait (s)"), "sumo_chart")
-        worse = [f"{label[0].lower() + label[1:]} in {NAMES[s]} ({sm.loc[(s, 'adaptive'), m]:.1f} against {sm.loc[(s, o), m]:.1f} with {C.CONTROLLERS[o]})"
-                 for s in order for m, label in ((m, METRICS[m]) for m in MAIN) for o in ("fixed", "tuned")
-                 if (sm.loc[(s, o), m] - sm.loc[(s, "adaptive"), m]) * (1 if m == "throughput" else -1) > 0.05]
+        # Every measure where Adaptive did worse than Fixed or Tuned fixed, with all three results
+        worse = [{"Scenario": NAMES[s], "Measure": label, **{C.CONTROLLERS[k]: sm.loc[(s, k), m] for k in C.CONTROLLERS}}
+                 for s in order for m, label in ((m, METRICS[m]) for m in MAIN)
+                 if any((sm.loc[(s, o), m] - sm.loc[(s, "adaptive"), m]) * (1 if m == "throughput" else -1) > 0.05 for o in ("fixed", "tuned"))]
         if worse:
-            st.markdown("**Trade-offs in SUMO:** " + "; ".join(worse) + ".")
+            st.markdown("**Trade-offs in SUMO:** where Adaptive did worse than Fixed or Tuned fixed")
+            ui.table(pd.DataFrame(worse), "sumo_trade")
         st.caption(f"Mean of {sumo.seed.nunique()} seeds. SUMO handles car-following, lane changes and turning. Signals, sensors and pedestrians are SignalSense's own. "
                    "The controller was not retuned for SUMO.")
         st.download_button("Download SUMO CSV", sumo.to_csv(index=False), "signalsense_evidence_sumo.csv", "text/csv", icon=":material/download:")

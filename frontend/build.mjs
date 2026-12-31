@@ -4,6 +4,8 @@ import {readFileSync, writeFileSync} from 'node:fs';
 const out = process.argv[2] || '../components/panels';
 await build({entryPoints: ['panels.jsx'], bundle: true, minify: true, format: 'iife', jsx: 'automatic', outdir: out,
   define: {'process.env.NODE_ENV': '"production"'}, loader: {'.woff2': 'file'}, assetNames: 'fonts/[name]', legalComments: 'linked', logLevel: 'info'});
+// The 3D fan on the first screen, loaded on its own so no other page pays for it
+await build({entryPoints: ['hero.js'], bundle: true, minify: true, format: 'esm', outfile: (process.argv[3] || '../components/hero') + '/hero.js', legalComments: 'linked', logLevel: 'info'});
 // Light values of the tokens that the Streamlit page around the panels also uses
 const css = readFileSync('signalsense.css', 'utf8');
 const names = ['color-accent', 'color-on-accent', 'color-text-primary', 'color-text-secondary', 'color-background-body', 'color-background-card',

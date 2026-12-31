@@ -4,39 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SignalSense camera</title>
+<link rel="stylesheet" href="../components.panels/tokens.css">
 <link rel="stylesheet" href="../components.panels/grid.css">
 <style>
   @font-face { font-family: "Chivo Mono"; font-weight: 500; src: url(../components.panels/fonts/chivo-mono-latin-500-normal.woff2) format("woff2"); }
   @font-face { font-family: "Chivo Mono"; font-weight: 800; src: url(../components.panels/fonts/chivo-mono-latin-800-normal.woff2) format("woff2"); }
-  :root { color-scheme: light; --ink: #0A0D13; --quiet: #525A66; --card: #FBFDFF; --amber: #F4B52B; --blue: #2054E0; --on-ink: #EDF0F4; --quiet-on-ink: #A9B1BD; --rule: #333A45; }
+  :root { color-scheme: light; --ink: var(--color-text-primary); --quiet: var(--color-text-secondary); --paper: var(--color-background-body); --line: var(--color-border); --accent: var(--color-accent); }
   * { box-sizing: border-box; }
   html, body { overflow-x: clip; }
   body { margin: 0; font-family: "Chivo Mono", ui-monospace, Consolas, monospace; font-weight: 500; font-variant-ligatures: none; font-variant-numeric: tabular-nums; color: var(--ink); }
   #root { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); }
-  .film { grid-column: span 8; } .side { grid-column: span 4; background: var(--ink); color: var(--on-ink); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-16); }
+  .film { grid-column: span 8; } .side { grid-column: span 4; background: var(--ink); color: var(--paper); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-16); }
   video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--ink); }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-24); padding-top: var(--space-16); font-size: 14px; color: var(--quiet); }
-  button { font: 800 16px/1 inherit; font-family: inherit; font-size: 16px; font-weight: 800; min-height: 48px; min-width: 128px; padding: 0 var(--space-24); border: 0; background: var(--blue); color: #fff; cursor: pointer; }
-  button:hover { background: #1843B8; } button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  .key { display: inline-flex; align-items: center; gap: var(--space-8); } .key i { width: 12px; height: 12px; }
-  h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 800; }
-  #why { margin: 0; font-size: 14px; line-height: 1.5; color: var(--on-ink); min-height: 6em; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-24); padding-top: var(--space-16); font-size: var(--type-label); color: var(--quiet); }
+  button { font-family: inherit; font-size: var(--type-body); font-weight: 800; min-height: 48px; min-width: 128px; padding: 0 var(--space-24); border: 0; background: var(--accent); color: var(--color-on-accent); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--motion-time) var(--motion-curve), scale var(--motion-time) var(--motion-curve); }
+  @media (hover: hover) { button:hover { background: color-mix(in srgb, var(--accent) 82%, var(--ink)); } }
+  @media (prefers-reduced-motion: no-preference) { button:active { scale: var(--motion-press); transition-duration: 0s; } }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; } .side :focus-visible { outline-color: var(--paper); outline-offset: -3px; }
+  .key { display: inline-flex; align-items: center; gap: var(--space-8); } .key i { box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--ink); }
+  h2 { margin: 0; font-size: var(--type-body); line-height: var(--leading-body); font-weight: 800; }
+  #why { margin: 0; font-size: var(--type-body); line-height: var(--leading-body); color: var(--paper); min-height: 6em; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: right; padding: var(--space-8) 0; font-size: 14px; font-weight: 500; border-top: 1px solid var(--rule); }
-  th:first-child { text-align: left; } thead th { border-top: 0; font-size: 13px; color: var(--quiet-on-ink); }
-  small { display: block; margin-top: var(--space-4); font-size: 13px; font-weight: 500; color: var(--quiet-on-ink); }
+  th, td { text-align: right; padding: var(--space-8) 0; font-size: var(--type-body); font-weight: 500; border-top: 1px solid var(--line); }
+  th:first-child { text-align: left; } thead th { border-top: 0; font-size: var(--type-label); color: var(--line); }
+  small { display: block; margin-top: var(--space-4); font-size: var(--type-label); font-weight: 500; color: var(--line); }
   .side th + th, .side td + td { padding-left: var(--space-16); }
-  .side tbody th { font-weight: 800; } .side .num { font-size: 20px; font-weight: 800; color: var(--amber); }
-  .lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--space-8); background: #D93A3A; } .lamp.green { background: #2FB56A; } .lamp.amber { background: #F0A81C; }
-  .counts { grid-column: 1 / -1; background: var(--card); border: 2px solid var(--ink); padding: var(--space-16) var(--space-24); overflow-x: auto; }
-  .counts th, .counts td { border-color: #DCE1E8; padding-inline: var(--space-8); white-space: nowrap; } .counts th:first-child { padding-left: 0; } .counts td:last-child, .counts th:last-child { padding-right: 0; }
+  .side tbody th { font-weight: 800; } .side .num { font-size: var(--type-body); font-weight: 800; }
+  .lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--space-8); background: var(--signal-red); } .lamp.green { background: var(--signal-green); } .lamp.amber { background: var(--signal-amber); }
+  .counts { grid-column: 1 / -1; border: 2px solid var(--line); padding: var(--space-16) var(--space-24); overflow-x: auto; }
+  .counts th, .counts td { border-color: var(--line); padding-inline: var(--space-8); white-space: nowrap; } .counts th:first-child { padding-left: 0; } .counts td:last-child, .counts th:last-child { padding-right: 0; }
   .counts thead th { color: var(--quiet); } .counts tbody th, .counts .all { font-weight: 800; }
   @media (max-width: 1040px) { .film, .side { grid-column: 1 / -1; } #why { min-height: 0; } }
   @media (max-width: 560px) { .counts { padding: var(--space-8) var(--space-16); }
     /* On phones the table turns on its side, so every vehicle type stays in view. */
     .counts table { display: flex; } .counts thead { flex: 1.3; } .counts tbody { flex: 2; display: flex; } .counts tr { flex: 1; display: flex; flex-direction: column; }
-    .counts :is(th, td) { height: 40px; padding: var(--space-8) 0; border-top: 0; border-bottom: 1px solid #DCE1E8; } .counts :is(th, td):last-child { border-bottom: 0; }
-    .counts thead th { text-align: left; } .counts thead th:first-child { font-size: 0; } .counts tbody th { text-align: right; font-size: 13px; } }
+    .counts :is(th, td) { height: 40px; padding: var(--space-8) 0; border-top: 0; border-bottom: 1px solid var(--line); } .counts :is(th, td):last-child { border-bottom: 0; }
+    .counts thead th { text-align: left; } .counts thead th:first-child { color: transparent; width: 0; padding: 0; overflow: hidden; } .counts tbody th { text-align: right; font-size: var(--type-label); } }
 </style>
 </head>
 <body>
@@ -44,7 +48,7 @@
   <div class="film">
     <video id="film" muted playsinline preload="metadata" poster="street.jpg" aria-label="Street video with a box around every counted vehicle"></video>
     <div class="bar"><button id="play" type="button">Play</button>
-      <span class="key"><i style="background:var(--blue)"></i>Moving right</span><span class="key"><i style="background:var(--amber)"></i>Moving left</span><span id="clock"></span></div>
+      <span class="key"><i style="background:var(--paper)"></i>Moving right</span><span class="key"><i style="background:var(--ink)"></i>Moving left</span><span id="clock"></span></div>
   </div>
   <section class="side" aria-label="Signal decision">
     <h2 id="state"></h2><p id="why" aria-live="polite"></p>

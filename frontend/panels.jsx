@@ -9,7 +9,7 @@ import {VStack} from '@astryxdesign/core/VStack';
 import {signalsenseTheme} from './signalsense.js';
 import {Flap} from './flap.jsx';
 
-const MODE = {adaptive: '#2054E0', emergency: '#C62828', fallback: '#F4B52B'};
+const MODE = {adaptive: 'var(--color-accent)', emergency: 'var(--color-text-primary)', fallback: 'var(--color-text-primary)'};
 
 // A line's colour square: the one mark used for a mode, a controller or a trigger
 const Lamp = ({colour, children}) => <span className="lamp"><i aria-hidden="true" style={{background: colour}} />{children}</span>;
@@ -58,7 +58,7 @@ const Steps = ({items}) => (
 
 const Data = ({columns, rows}) => (
   <Table idKey="_id" density="compact" hasHover data={rows.map((r, i) => ({...r, _id: i}))}
-    columns={columns.map(({weight, ...c}) => ({...c, width: proportional(weight || 1, {minWidth: weight ? 260 : c.lamp ? 150 : 120}), renderCell: r => (c.lamp
+    columns={columns.map(({weight, ...c}) => ({...c, width: proportional(weight || (c.align === 'end' ? 0.75 : 1), {minWidth: weight ? 260 : c.lamp ? 150 : c.align === 'end' ? 100 : 120}), renderCell: r => (c.lamp
       ? <Lamp colour={r._lamp}><Text>{r[c.key]}</Text></Lamp>
       : <Text hasTabularNumbers={c.align === 'end'}>{r[c.key]}</Text>)}))} />
 );

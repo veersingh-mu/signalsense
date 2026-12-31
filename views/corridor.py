@@ -7,7 +7,7 @@ from engine.corridor import E, W, make_corridor
 from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH
 from views import ui
 
-COLOURS = {"fixed": ui.COLOURS["Fixed"], "adaptive_independent": ui.SOFT, "adaptive_coordinated": ui.LIVE}
+COLOURS = {"fixed": ui.COLOURS["Fixed"], "adaptive_independent": ui.QUIET, "adaptive_coordinated": ui.INK}
 SIMULATORS = {"builtin": "Built-in simulator", "sumo": "SUMO"}
 MEASURES = {"travel_time_s": "Travel time (s)", "stops": "Stops", "avg_wait": "Average wait (s)", "side_max_wait": "Longest side-road wait (s)",
             "ped_wait": "Pedestrian wait (s)", "ped_max_wait": "Longest pedestrian wait (s)"}
@@ -50,7 +50,7 @@ if results:
             fig = go.Figure(go.Bar(x=["Fixed", "Independent", "Coordinated"], y=mean[m], marker_color=[COLOURS[k] for k in mean.index],
                                    text=[form.format(v) for v in mean[m]], textposition="outside", cliponaxis=False))
             ui.style(fig, 300).update_layout(margin=dict(l=0, r=0))
-            fig.update_xaxes(tickangle=0, tickfont_size=11)
+            fig.update_xaxes(tickangle=0, range=[-0.42, 2.42])
             ui.chart(fig, f"{m}_chart")
     with st.container(key="panel_corridor_table"):
         st.subheader("All measures", anchor=False)
@@ -75,7 +75,7 @@ with ui.section("wave", "See the green wave"):
         for s, e in greens[(k, way)]:
             xs += [s, e, None]
             ys += [place[k], place[k], None]
-        fig.add_scatter(x=xs, y=ys, mode="lines", line=dict(color="#2FB56A", width=9), name="Green for this direction", showlegend=k == 0, hoverinfo="skip")
+        fig.add_scatter(x=xs, y=ys, mode="lines", line=dict(color=ui.SIGNAL_GREEN, width=9), name="Green for this direction", showlegend=k == 0, hoverinfo="skip")
     xs, ys = [], []
     for entry, start, passed, _ in trips:
         if entry != way or not passed or passed[-1][1] < first or start > last:

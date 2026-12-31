@@ -149,7 +149,7 @@ The model is {'more' if better else 'less'} accurate than the simple baseline. A
         with right:
             top = max(m["sample_actual"] + m["sample_predicted"])
             fig = go.Figure([go.Scatter(x=m["sample_predicted"], y=m["sample_actual"], mode="markers", name="Test prediction",
-                                        marker=dict(color=ui.LIVE, size=6, opacity=.5)),
+                                        marker=dict(color=ui.INK, size=6, opacity=.5)),
                              go.Scatter(x=[0, top], y=[0, top], mode="lines", name="Perfect prediction", line=dict(color=ui.COLOURS["Fixed"], dash="dash"))])
             ui.chart(ui.style(fig, 360, "Actual PCU", "Predicted PCU").update_layout(hovermode="closest"), "ml_chart")
 
@@ -160,8 +160,8 @@ if path.exists():
         st.markdown("A bandit-based reinforcement learning experiment. Over 40 episodes it tries 12 combinations of queue weight, wait weight "
                     "and switch margin, and favours the ones that give less waiting. It cannot change the safety rules. These runs use the moving-average forecast.")
         h = pd.DataFrame(r["history"])
-        fig = go.Figure([go.Scatter(x=h.episode, y=h.reward, mode="markers", name="Episode reward", marker=dict(color=ui.SOFT, size=8)),
-                         go.Scatter(x=h.episode, y=h.reward.rolling(8, min_periods=1).mean(), mode="lines", name="8-episode average", line=dict(color=ui.LIVE, width=2.5))])
+        fig = go.Figure([go.Scatter(x=h.episode, y=h.reward, mode="markers", name="Episode reward", marker=dict(color=ui.LINE, size=8)),
+                         go.Scatter(x=h.episode, y=h.reward.rolling(8, min_periods=1).mean(), mode="lines", name="8-episode average", line=dict(color=ui.INK, width=2.5))])
         ui.style(fig, 330, "Reward (closer to 0 is better)", "Episode").update_yaxes(rangemode="normal")
         ui.chart(fig, "bandit_chart")
         x, a, b = r["weights"], r["test_reward_learned"], r["test_reward_default"]

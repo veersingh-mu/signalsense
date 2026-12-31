@@ -1,8 +1,19 @@
-/* The one place for the grid and the spacing scale. Every page and every panel reads these. */
+/* The one place for the grid, the spacing scale, the type sizes and the signal lamps. Every page and every panel reads these. */
 :root {
   --grid-columns: 12; --grid-gap: 24px; --grid-margin: 72px; --grid-max: 1296px;
   --grid-edge: max(var(--grid-margin), calc(50% - var(--grid-max) / 2));
   --space-4: 4px; --space-8: 8px; --space-16: 16px; --space-24: 24px; --space-48: 48px; --space-96: 96px;
   --text-measure: 64ch;
+  /* The only other colours: a traffic light, drawn as a traffic light. Letters on a lamp are ink. */
+  --signal-red: #E5484D; --signal-amber: #F0A81C; --signal-green: #2FB56A;
+  /* Headline: first screen only. Title: page names, findings and board figures. Body: text, controls and headings. Label: captions, tables and charts. */
+  --type-headline: clamp(2.5rem, 1.4rem + 6vw, 7rem);
+  --type-title: 1.75rem;
+  --type-body: 0.9375rem;
+  --type-label: 0.8125rem;
+  --leading-tight: 1.05; --leading-body: 1.5;
+  /* One timing and one curve for every hover, press and reveal. Arrows move by the nudge; pressing shrinks to the press size at once. */
+  --motion-time: 150ms; --motion-curve: cubic-bezier(0.16, 1, 0.3, 1); --motion-nudge: 2px; --motion-press: 0.97;
+  --tracking-headline: -0.055em; --tracking-title: -0.03em;
 }
 @media (max-width: 1199px) { :root { --grid-columns: 4; --grid-margin: 20px; } }
