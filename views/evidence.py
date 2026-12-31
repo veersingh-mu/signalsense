@@ -1,3 +1,5 @@
+from math import ceil
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -5,6 +7,7 @@ import streamlit as st
 from engine import config as C
 from engine.corridor import make_corridor
 from engine.predictor import best_control
+from engine import replay
 from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH, kinds, run
 from views import ui
 
@@ -29,6 +32,12 @@ def experiment(seeds):
         bar.progress(i / total, f"Running the corridor: {i} of {total}")
     bar.empty()
     return pd.DataFrame(rows)
+
+
+@st.cache_data(show_spinner="Replaying the counts through every controller", max_entries=20)
+def replay_counts(text):
+    counts = replay.parse(text)
+    return counts, replay.compare(counts)
 
 
 st.title("Evidence", anchor=False)
@@ -148,6 +157,41 @@ if SUMO_EVIDENCE_PATH.exists():
         st.caption(f"Mean of {sumo.seed.nunique()} seeds. SUMO handles car-following, lane changes and turning. Signals, sensors and pedestrians are SignalSense's own. "
                    "The controller was not retuned for SUMO.")
         st.download_button("Download SUMO CSV", sumo.to_csv(index=False), "signalsense_evidence_sumo.csv", "text/csv", icon=":material/download:")
+
+with ui.section("upload", "Try your own counts"):
+    st.markdown("Upload a count from a real junction, for example made by hand from a video. The same vehicles are replayed through every controller")
+    sample = replay.SAMPLE_PATH.read_text(encoding="utf-8")
+    file = st.file_uploader("Counts (CSV)", type="csv", key="counts_file")
+    try_it, take_it = ui.grid("sample", 5, 4)
+    if try_it.button("Try the sample", icon=":material/play_arrow:", key="use_sample", width="stretch"):
+        st.session_state.counts_sample = True
+    take_it.download_button("Download the sample", sample, replay.SAMPLE_PATH.name, "text/csv", icon=":material/download:", width="stretch")
+    if file or st.session_state.get("counts_sample"):
+        try:
+            counts, results = replay_counts(replay.decode(file.getvalue()) if file else sample)
+        except replay.CountError as error:
+            st.error(str(error))
+        else:
+            st.markdown(f"**{'Your counts' if file else 'Sample, not real data'}:** {len(counts.demand.vehicles):,} vehicles and {len(counts.demand.pedestrians):,} "
+                        f"pedestrians in {ceil(counts.demand.duration / 60)} minutes, counted every {counts.interval} s")
+            fixed, tuned, adaptive = (results[k]["avg_wait"] for k in C.CONTROLLERS)
+            st.markdown(f"Adaptive: {adaptive:.1f} s average wait. Fixed: {fixed:.1f} s. Tuned fixed: {tuned:.1f} s.")
+            ui.table(pd.DataFrame([{"Controller": label, **{METRICS[m]: results[k][m] for m in MAIN}} for k, label in C.CONTROLLERS.items()]),
+                     "replay_table", lamps=("Controller", ui.COLOURS))
+            if file and "not real" in counts.note:
+                st.warning("This file says it is a sample, not real data.")
+    with st.expander("File format"):
+        st.markdown(f"""
+- Four columns: `time`, `approach`, `vehicle_type`, `count`
+- `time` is the start of each counting period, in seconds or as HH:MM or HH:MM:SS
+- `approach` is the road the vehicle came from: North, East, South or West
+- `vehicle_type` is {", ".join(replay.KINDS)}
+- `pedestrian` is optional. Its approach is the road being crossed. With none in the file, nobody crosses
+- Up to {replay.MAX_S // 3600} hours and {replay.MAX_VEHICLES:,} vehicles
+""")
+        st.markdown(f"The counts do not say the exact second or where a vehicle turned. Vehicles are placed at random seconds within their period, and turns are "
+                    f"assumed: 20% left, 60% straight, 20% right. Results are the mean of {replay.PLACEMENTS} placements. The signals and driving are simulated. "
+                    "The app does not save your file.")
 
 order = list(wait.index)
 with ui.section("fuel", "Estimated idling fuel and CO₂"):

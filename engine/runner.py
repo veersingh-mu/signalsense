@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import config as C
 from .controllers import AdaptiveController, FixedController, TunedFixedController
-from .demand import generate
+from .demand import Demand, generate
 from .metrics import MetricSnapshot
 from .predictor import DATA, Forecaster
 from .simulator import Junction
@@ -50,7 +50,12 @@ def make_junction(simulator: str, scenario, demand, controller, seed: int):
 def run(scenario: C.Scenario, kind: str, seed: int, duration: int = C.DEFAULT_DURATION, ambulance=None,
         simulator: str = "builtin", **options) -> RunResult:
     """ambulance: optional (time, approach). simulator: 'builtin' or 'sumo'."""
-    j = make_junction(simulator, scenario, generate(scenario, seed, duration), make_controller(kind, scenario, **options), seed)
+    return run_demand(scenario, generate(scenario, seed, duration), kind, ambulance, simulator, **options)
+
+
+def run_demand(scenario: C.Scenario, demand: Demand, kind: str, ambulance=None, simulator: str = "builtin", **options) -> RunResult:
+    seed, duration = demand.seed, demand.duration
+    j = make_junction(simulator, scenario, demand, make_controller(kind, scenario, **options), seed)
     while j.t < duration:
         if ambulance and j.t == ambulance[0]:
             j.add_ambulance(ambulance[1])

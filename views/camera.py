@@ -18,6 +18,7 @@ def load():
 recording, rows = load()
 st.title("Camera", anchor=False)
 st.markdown("Real street traffic, counted, and the signal's decision")
+st.markdown(f"**Recorded video, not live.** A {recording['seconds']} s clip that repeats")
 camera_view(data={"seconds": recording["seconds"], "in_view": recording["in_view"], "passed": recording["passed"], "rows": rows},
             key="camera", default=None)
 

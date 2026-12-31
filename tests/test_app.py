@@ -108,3 +108,11 @@ def test_guided_demo_reaches_its_end(monkeypatch):
     assert run["fixed"].t == 480 and run["demo"]["done"]
     assert run["adaptive"].controller.mode == "adaptive"
     assert len(captions) >= 6
+
+
+def test_sample_counts_can_be_replayed():
+    app = open_app()
+    app.switch_page("views/evidence.py").run()
+    app.button(key="use_sample").click().run(timeout=60)
+    assert not app.exception and not app.error
+    assert any("Sample, not real data" in m.value for m in app.markdown)

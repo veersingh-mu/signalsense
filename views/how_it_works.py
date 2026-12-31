@@ -179,11 +179,11 @@ with ui.section("limits", "Assumptions and limits"):
 """)
     st.dataframe(pd.DataFrame([C.PCU], index=["PCU"]).rename(columns=C.KIND_LABEL), width="stretch")
 
-with ui.section("pilot", "From prototype to a real junction"):
+with ui.section("pilot", "Path to deployment"):
     st.markdown("""
-1. Record counts, queues and signal timings at one junction, and calibrate the simulator with them.
-2. Run SignalSense in shadow mode: it recommends, and the existing signal stays in control.
-3. Have traffic engineers and police review the logged decisions and safety timings.
-4. Pilot with a certified signal controller that enforces clearance independently.
-5. Later, link neighbouring junctions for green waves. This prototype covers one junction only.
+1. **Replay real counts.** Count the vehicles at one junction, from a video or by hand. Upload them on the Evidence page and compare the controllers on that traffic.
+2. **Shadow mode.** Run SignalSense beside the existing signal. It only recommends, and controls nothing. Traffic engineers and police review its logged decisions.
+3. **Supervised pilot at one junction.** An operator can take over at any time, and a certified signal controller enforces the clearance times independently.
+
+No step has been done on a real junction yet. Linking several junctions, as on the Corridor page, would come after a successful pilot.
 """)
