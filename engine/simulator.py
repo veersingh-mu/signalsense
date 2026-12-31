@@ -22,6 +22,7 @@ class Vehicle:
     lane: int = -1
     x: float = C.STORAGE_M
     waited: int = 0
+    trip: object = None              # the whole journey, when junctions are linked
     state: str = "backlog"           # backlog, queued, crossing, exited
     released_at: int | None = None
 
@@ -61,6 +62,8 @@ class Decision:
 
 
 class Junction:
+    what_if = True          # log what fixed timing would have done; needs arrivals that are known in advance
+
     """`t` is the next second to simulate; it equals the number of completed steps."""
 
     def __init__(self, scenario: C.Scenario, demand: Demand, controller):
@@ -159,6 +162,9 @@ class Junction:
             return
         self._arrivals()
         self._move()
+        self.finish_step()
+
+    def finish_step(self) -> None:
         self._serve_pedestrians()
         self._sense()
         self._signals()
@@ -315,7 +321,7 @@ class Junction:
     def log(self, to_phase: int, trigger: str, reason: str) -> None:
         scores = {p: round(s, 3) for p, s in zip(C.PHASES, self.controller.scores)}
         c = self.controller
-        what_if = counterfactual(self, self.t, to_phase) if to_phase != self.phase and trigger != "fixed_plan" else ""
+        what_if = counterfactual(self, self.t, to_phase) if to_phase != self.phase and trigger != "fixed_plan" and self.what_if else ""
         seen = list(zip([round(q, 1) for q in getattr(c, "queue", [])], getattr(c, "wait", [])))
         self.decisions.append(Decision(
             self.t, C.PHASES[self.phase], C.PHASES[to_phase], trigger, scores, reason, RULE_OF[trigger], what_if, self.elapsed,

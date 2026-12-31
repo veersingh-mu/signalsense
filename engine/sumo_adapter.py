@@ -61,6 +61,40 @@ def _shutdown(connection, process) -> None:
         process.kill()
 
 
+def connect(net: Path, seed: int):
+    """Start SUMO on a network. Returns the connection, the values to watch, its errors, and how to shut it down."""
+    if not available():
+        raise SumoError("SUMO is not installed.")
+    import traci
+    import traci.constants as tc
+    errors = (traci.TraCIException, traci.FatalTraCIError, OSError)
+    label = uuid.uuid4().hex
+    command = [sumo_binary(), "-n", str(net), "--step-length", "1", "--seed", str(seed),
+               "--time-to-teleport", "-1", "--no-step-log", "true", "--no-warnings", "true",
+               "--collision.action", "warn", "--collision.check-junctions", "true"]
+    try:
+        traci.start(command, label=label, numRetries=20, stdout=subprocess.DEVNULL)
+        sumo = traci.getConnection(label)
+    except errors as e:
+        raise SumoError(f"SUMO did not start: {e}") from e
+    return sumo, [tc.VAR_ROAD_ID, tc.VAR_LANE_INDEX, tc.VAR_LANEPOSITION], errors, (_shutdown, sumo, getattr(sumo, "_process", None))
+
+
+def add_vehicle_types(s) -> None:
+    for kind, length in C.LENGTH_M.items():
+        s.vehicletype.copy("DEFAULT_VEHTYPE", kind)
+        s.vehicletype.setLength(kind, length)
+        s.vehicletype.setMinGap(kind, C.GAP_M)
+        s.vehicletype.setMaxSpeed(kind, C.SPEED_MPS)
+        s.vehicletype.setAccel(kind, ACCEL[kind])
+
+
+def light_state(j, links) -> str:
+    """One letter per link (from arm, to arm). A turn across people who are crossing stays red until it is clear."""
+    light = LIGHT[j.light]
+    return "".join(light if a == j.phase and not ((to - a) % 4 != 2 and j.t < j.yield_until[to]) else "r" for a, to in links)
+
+
 def v_at_line(v: Vehicle, phase: int) -> bool:
     return v.approach == phase and v.x < C.NEAR_STOP_LINE_M / 4
 
@@ -68,24 +102,10 @@ def v_at_line(v: Vehicle, phase: int) -> bool:
 class SumoJunction(Junction):
     def __init__(self, scenario, demand, controller, seed: int = C.DEFAULT_SEED):
         super().__init__(scenario, demand, controller)
-        if not available():
-            raise SumoError("SUMO is not installed.")
-        import traci
-        import traci.constants as tc
-        self._vars = [tc.VAR_ROAD_ID, tc.VAR_LANE_INDEX, tc.VAR_LANEPOSITION]
-        self._errors = (traci.TraCIException, traci.FatalTraCIError, OSError)
+        self.sumo, self._vars, self._errors, close = connect(NET, seed)
+        self.close = weakref.finalize(self, *close)
         self._moving: dict[str, Vehicle] = {}
         self.collisions = 0
-        label = uuid.uuid4().hex
-        command = [sumo_binary(), "-n", str(NET), "--step-length", "1", "--seed", str(seed),
-                   "--time-to-teleport", "-1", "--no-step-log", "true", "--no-warnings", "true",
-                   "--collision.action", "warn", "--collision.check-junctions", "true"]
-        try:
-            traci.start(command, label=label, numRetries=20, stdout=subprocess.DEVNULL)
-            self.sumo = traci.getConnection(label)
-        except self._errors as e:
-            raise SumoError(f"SUMO did not start: {e}") from e
-        self.close = weakref.finalize(self, _shutdown, self.sumo, getattr(self.sumo, "_process", None))
         try:
             self._prepare()
         except self._errors as e:
@@ -96,12 +116,7 @@ class SumoJunction(Junction):
         s = self.sumo
         self.arm_length = [s.lane.getLength(f"{n}_in_0") for n in ARMS]
         self.links = [(ARMS.index(link[0][0][0]), ARMS.index(link[0][1][0])) for link in s.trafficlight.getControlledLinks("C")]
-        for kind, length in C.LENGTH_M.items():
-            s.vehicletype.copy("DEFAULT_VEHTYPE", kind)
-            s.vehicletype.setLength(kind, length)
-            s.vehicletype.setMinGap(kind, C.GAP_M)
-            s.vehicletype.setMaxSpeed(kind, C.SPEED_MPS)
-            s.vehicletype.setAccel(kind, ACCEL[kind])
+        add_vehicle_types(s)
         for i, n in enumerate(ARMS):
             for turn, k in C.EXIT_AFTER.items():
                 s.route.add(f"{n}_{turn}", [f"{n}_in", f"{ARMS[(i + k) % 4]}_out"])
@@ -123,10 +138,8 @@ class SumoJunction(Junction):
         self.sumo.vehicle.add(str(v.id), f"{ARMS[approach]}_{turn}", kind, departLane="best", departSpeed="max")
 
     def _move(self) -> None:
-        s, light = self.sumo, LIGHT[self.light]
-        # A turn across people who are crossing stays red until they have cleared it
-        held = [(to - a) % 4 != 2 and self.t < self.yield_until[to] for a, to in self.links]
-        s.trafficlight.setRedYellowGreenState("C", "".join(light if a == self.phase and not h else "r" for (a, _), h in zip(self.links, held)))
+        s = self.sumo
+        s.trafficlight.setRedYellowGreenState("C", light_state(self, self.links))
         s.simulationStep()
         self.collisions += s.simulation.getCollidingVehiclesNumber()
 

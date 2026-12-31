@@ -9,6 +9,7 @@ PAGES = {
     "live": st.Page("views/live.py", title="Live Junction", icon=":material/traffic:", default=True),
     "camera": st.Page("views/camera.py", title="Camera", icon=":material/videocam:"),
     "evidence": st.Page("views/evidence.py", title="Evidence", icon=":material/query_stats:"),
+    "corridor": st.Page("views/corridor.py", title="Corridor", icon=":material/linear_scale:"),
     "scenarios": st.Page("views/scenarios.py", title="Scenarios", icon=":material/tune:"),
     "how": st.Page("views/how_it_works.py", title="How It Works", icon=":material/account_tree:"),
 }

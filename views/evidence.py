@@ -3,6 +3,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from engine import config as C
+from engine.corridor import make_corridor
 from engine.predictor import best_control
 from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH, kinds, run
 from views import ui
@@ -18,10 +19,14 @@ MAIN = [m for m in METRICS if m != "yield_s"]          # more yielding is a cost
 
 def experiment(seeds):
     jobs = [(s, k, seed) for s in C.SCENARIOS.values() for k in kinds(s) for seed in C.EVIDENCE_SEEDS[:seeds]]
-    bar, rows = st.progress(0.0, "Running matched simulations"), []
+    bar, rows, linked = st.progress(0.0, "Running matched simulations"), [], [(k, seed) for k in C.CORRIDOR_MODES for seed in C.EVIDENCE_SEEDS[:seeds]]
+    total = len(jobs) + len(linked)
     for i, (s, k, seed) in enumerate(jobs, 1):
         rows.append(run(s, k, seed, forecast=best_control()).row())
-        bar.progress(i / len(jobs), f"Running matched simulations: {i} of {len(jobs)}")
+        bar.progress(i / total, f"Running matched simulations: {i} of {total}")
+    for i, (k, seed) in enumerate(linked, len(jobs) + 1):
+        rows.append(make_corridor(k, seed).run().row())
+        bar.progress(i / total, f"Running the corridor: {i} of {total}")
     bar.empty()
     return pd.DataFrame(rows)
 
@@ -41,6 +46,7 @@ else:
     st.stop()
 get.download_button("Download CSV", df.to_csv(index=False), "signalsense_evidence.csv", "text/csv", icon=":material/download:", width="stretch")
 
+df = df[df.scenario.isin(C.SCENARIOS)]          # corridor results have their own page
 every = df.groupby(["scenario", "controller"])[list(METRICS) + ["idle_fuel_l", "co2_kg"]].mean()
 mean = every[every.index.get_level_values("controller").isin(C.CONTROLLERS)]
 order = [s for s in C.SCENARIOS if s in set(df.scenario)]
@@ -100,6 +106,10 @@ with ui.section("walk", "Fair to people on foot"):
                             "Longest vehicle wait (s)": mean.loc[(s, k), "max_wait"], "Pedestrian wait (s)": mean.loc[(s, k), "ped_wait"],
                             "Longest pedestrian wait (s)": mean.loc[(s, k), "ped_max_wait"], "Turning traffic held (s)": mean.loc[(s, k), "yield_s"]}
                            for s in order for k in ("fixed", "adaptive")]), "walk_table", lamps=("Controller", ui.COLOURS))
+
+with ui.section("linked", "Three junctions in a row"):
+    st.markdown("The corridor results are in the same CSV and have their own page")
+    st.page_link(st.session_state.pages["corridor"], label="See the corridor", icon=":material/linear_scale:")
 
 with ui.section("fallback", "When the sensors are wrong"):
     cases = [s for s in ("noisy", "sensor_failure") if (s, C.NO_FALLBACK) in every.index]

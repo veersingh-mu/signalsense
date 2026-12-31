@@ -22,7 +22,7 @@ STAMP = """/* Hallmark · theme: Wayfind (platform) · genre: modern-minimal · 
 """
 
 # Column spans in use, out of 12. Phones have 4 columns: "half" items take 2, the rest take all 4.
-SPANS = [(8, 4), (4, 8), (6, 6), (7, 5), (3, 9), (5, 4), (2, 3), (3, 6, 3), (3, 3, 3), (3, 2, 3), (3, 3, 3, 3)]
+SPANS = [(4, 4, 4), (8, 4), (4, 8), (6, 6), (7, 5), (3, 9), (5, 4), (2, 3), (3, 6, 3), (3, 3, 3), (3, 2, 3), (3, 3, 3, 3)]
 HALVES = {(2, 3), (3, 3, 3), (3, 2, 3), (3, 3, 3, 3)}
 
 

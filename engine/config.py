@@ -83,6 +83,21 @@ MANUAL_SENSOR_FAIL_S = 60
 IDLE_L_PER_H = {"two_wheeler": 0.2, "auto": 0.3, "car": 0.6, "bus": 2.5, "truck": 2.5, "ambulance": 0.8}
 CO2_KG_PER_L = {"two_wheeler": 2.31, "auto": 2.31, "car": 2.31, "bus": 2.68, "truck": 2.68, "ambulance": 2.68}
 
+# Corridor: three junctions in a row, west to east
+CORRIDOR_N = 3
+CORRIDOR_SPACING_M = 300.0
+CORRIDOR_TRAVEL_S = int(CORRIDOR_SPACING_M / SPEED_MPS)
+CORRIDOR_MAIN_PCU_H = (600, 450)               # entering from the west end, and from the east end
+CORRIDOR_SIDE_PCU_H = 250                      # on every side road
+CORRIDOR_PED_PER_H = 300                       # at every junction
+CORRIDOR_THROUGH = 0.5                         # of main-road vehicles drive the whole corridor
+CORRIDOR_DRAIN_S = 900                         # extra time for the last vehicles to get through
+PLATOON_MIN_PCU = 3
+PLATOON_NORM_PCU = 10
+PLATOON_WINDOW_S = (-4, 12)                    # around the expected arrival, wide enough for amber, all-red and moving off
+G_PLATOON = 0.3
+CORRIDOR_MODES = {"fixed": "All fixed", "adaptive_independent": "Independent adaptive", "adaptive_coordinated": "Coordinated adaptive"}
+
 EVIDENCE_SEEDS = list(range(101, 121))
 CONTROLLERS = {"fixed": "Fixed", "tuned": "Tuned fixed", "adaptive": "Adaptive"}
 NO_FALLBACK = "adaptive_no_fallback"           # the same controller, but it believes every reading

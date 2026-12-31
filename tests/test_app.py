@@ -47,7 +47,7 @@ def test_live_page_works_offline_and_buttons_act():
     assert app.session_state.run["fixed"].t == 0
 
 
-@pytest.mark.parametrize("page", ["camera", "evidence", "scenarios", "how_it_works"])
+@pytest.mark.parametrize("page", ["camera", "corridor", "evidence", "scenarios", "how_it_works"])
 def test_other_pages_render(page):
     app = open_app()
     app.switch_page(f"views/{page}.py").run()
@@ -57,9 +57,9 @@ def test_other_pages_render(page):
 def test_evidence_can_be_regenerated():
     app = open_app()
     app.switch_page("views/evidence.py").run()
-    next(b for b in app.button if b.label == "Run again").click().run(timeout=90)
+    next(b for b in app.button if b.label == "Run again").click().run(timeout=150)
     assert not app.exception
-    assert len(app.session_state.evidence) == 5 * sum(len(kinds(s)) for s in C.SCENARIOS.values())
+    assert len(app.session_state.evidence) == 5 * (sum(len(kinds(s)) for s in C.SCENARIOS.values()) + len(C.CORRIDOR_MODES))
 
 
 def test_sensor_noise_slider_and_badges():

@@ -173,13 +173,17 @@ class AdaptiveController(FixedController):
         here, to, detail = C.PHASES[j.phase], C.PHASES[best], self._describe(j, best)
         if mode == FALLBACK:
             return Choice(best, "fallback", f"{here} had its fixed {C.FIXED_GREEN_S} s. Switched to {to}: {detail}.")
-        if self.queue[j.phase] == 0 and not j.vehicle_near(j.phase):
+        if self.queue[j.phase] == 0 and not j.vehicle_near(j.phase) and not self.expecting(j.phase):
             return Choice(best, "gap_out", f"{here} is clear. Switched to {to}: {detail}.")
         if green >= longest:
             return Choice(best, "max_green", f"{here} reached {longest} s of green. Switched to {to}: {detail}.")
         if self.scores[best] > self.scores[j.phase] + self.weights.margin:
             return Choice(best, "score", f"Switched to {to}: {detail}.")
         return None
+
+    def expecting(self, a: int) -> bool:
+        """Whether a group of vehicles is known to be about to arrive. A junction on its own never knows."""
+        return False
 
     @staticmethod
     def _emergency(a: int) -> Choice:
@@ -189,3 +193,32 @@ class AdaptiveController(FixedController):
         if self.all_failed or j.phase == C.PED or self.modes[j.phase] == FALLBACK:
             return super().remaining(j)
         return None
+
+
+class CoordinatedController(AdaptiveController):
+    """Adaptive, plus a score boost for an approach while a platoon from the next junction is due at its stop line.
+
+    The boost only changes scores. Every guard is checked first, so side roads and pedestrians keep their wait limits.
+    """
+    label = "Coordinated adaptive"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.incoming: list[list[tuple[int, float]]] = [[] for _ in range(4)]     # expected second, PCU
+        self.boost = [0.0] * 4
+
+    def announce(self, a: int, eta: int, pcu: float) -> None:
+        self.incoming[a].append((eta, pcu))
+
+    def observe(self, j) -> None:
+        early, late = C.PLATOON_WINDOW_S
+        for a in range(4):
+            self.incoming[a] = [x for x in self.incoming[a] if x[0] >= j.t + early]
+            due = sum(pcu for eta, pcu in self.incoming[a] if eta <= j.t + late)
+            self.boost[a] = C.G_PLATOON * min(due / C.PLATOON_NORM_PCU, 1) if due >= C.PLATOON_MIN_PCU else 0.0
+        super().observe(j)
+        for a in range(4):
+            self.scores[a] += self.boost[a]
+
+    def expecting(self, a: int) -> bool:
+        return self.boost[a] > 0
