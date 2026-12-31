@@ -73,6 +73,28 @@ def test_sensor_noise_slider_and_badges():
     assert "Fallback" in text and "Normal" in text
 
 
+def test_operator_can_take_and_return_the_signal():
+    app = open_app()
+    press(app, "Start")
+    app.selectbox(key="force_phase").set_value(2).run()
+    press(app, "Force phase")
+    assert app.session_state.run["adaptive"].forced["phase"] == 2
+    press(app, "Release")
+    assert app.session_state.run["adaptive"].forced is None
+
+
+def test_operator_check_reveals_the_logged_answer():
+    app = open_app()
+    app.switch_page("views/how_it_works.py").run()
+    for i in (1, 2, 3):
+        app.radio(key=f"check_phase_{i}").set_value(app.radio(key=f"check_phase_{i}").options[0])
+        app.radio(key=f"check_rule_{i}").set_value("Highest score")
+        [b for b in app.button if b.label == "Show the answer"][i - 1].click().run()
+        assert not app.exception
+    text = " ".join(m.value for m in app.markdown)
+    assert text.count("From the log:") == 3 and "of 6 answers right" in text
+
+
 def test_guided_demo_reaches_its_end(monkeypatch):
     app = open_app()
     press(app, "Run guided demo")

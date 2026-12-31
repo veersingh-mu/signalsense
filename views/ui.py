@@ -1,4 +1,5 @@
 """Shared look: CSS, chart styling and small HTML pieces."""
+from html import escape
 from urllib.parse import urlparse
 
 import streamlit as st
@@ -120,6 +121,11 @@ html, body, .stApp, .stApp p, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp
 .stApp [data-testid="stButtonGroup"] button:focus-visible { position: relative; z-index: 1; }
 #MainMenu, footer { display: none; }
 
+.stApp .small-table { width: 100%; border-collapse: collapse; }
+.stApp .small-table :is(th, td) { padding: var(--space-4) 0 var(--space-4) var(--space-8); border: 0; border-bottom: 1px solid var(--color-border); text-align: right; font-size: 13px; font-weight: 500; }
+.stApp .small-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.stApp .small-table thead th { border-bottom: 2px solid var(--color-text-primary); font-weight: 800; color: var(--color-text-secondary); vertical-align: bottom; }
+
 /* A sign plate, an ink plate, a row of the board, and a ruled section */
 [class*="st-key-panel_"] { background: var(--color-background-card); border: 2px solid var(--color-text-primary); padding: var(--space-24); }
 [class*="st-key-ink_"] { background: var(--color-text-primary); padding: var(--space-24); gap: var(--space-24); }
@@ -171,6 +177,16 @@ def chart(fig, key):
 def scores(names, values, active, reason, top=0.8):
     panel("scores", "scores", reason=reason, top=top,
           items=[{"name": n, "score": float(v), "active": i == active} for i, (n, v) in enumerate(zip(names, values))])
+
+
+def small_table(rows, digits=2):
+    """A few short columns that always fit their panel, on phones too. The first column names the row."""
+    def cell(v):
+        return f"{v:.{digits}f}" if isinstance(v, float) else escape(str(v))
+    head = "".join(f'<th scope="col">{escape(c)}</th>' for c in rows[0])
+    body = "".join("<tr>" + "".join(f'<th scope="row">{cell(v)}</th>' if i == 0 else f"<td>{cell(v)}</td>" for i, v in enumerate(r.values())) + "</tr>"
+                   for r in rows)
+    st.html(f'<table class="small-table"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>')
 
 
 def table(df, key, digits=1, lamps=None, wide=None):

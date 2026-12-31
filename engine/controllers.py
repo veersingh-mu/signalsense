@@ -14,9 +14,13 @@ class Choice:
     reason: str
 
 
+def vehicle_terms(queue_pcu: float, predicted: float, wait: float, w: C.Weights = C.Weights()) -> tuple[float, float]:
+    """a x Q and b x W."""
+    return w.queue * min((queue_pcu + predicted) / C.QUEUE_NORM_PCU, 1), w.wait * min(wait / C.WAIT_NORM_S, 1)
+
+
 def vehicle_score(queue_pcu: float, predicted: float, wait: float, w: C.Weights = C.Weights()) -> float:
-    return (w.queue * min((queue_pcu + predicted) / C.QUEUE_NORM_PCU, 1)
-            + w.wait * min(wait / C.WAIT_NORM_S, 1))
+    return sum(vehicle_terms(queue_pcu, predicted, wait, w))
 
 
 def ped_score(count: int, wait: float, w: C.Weights = C.Weights()) -> float:
@@ -39,6 +43,8 @@ class FixedController:
         self.mode = "fixed"
         self.emergency_approach = None
         self.predicted = [0.0] * 4
+        self.terms = [(0.0, 0.0, 0.0)] * 5       # a x Q, b x W and c x P of every phase
+        self.modes: list[str] = []
 
     def observe(self, j) -> None:
         pass
@@ -99,8 +105,9 @@ class AdaptiveController(FixedController):
             count = q.last.queue if q.last else 0.0
             self.queue[a] = (count + q.average()) / 2 if self.modes[a] == DEGRADED else count
             self.wait[a] = j.longest_wait(a)
-        self.scores = [vehicle_score(self.queue[a], self.predicted[a], self.wait[a], self.weights) for a in range(4)]
-        self.scores.append(ped_score(len(j.waiting_peds), j.longest_ped_wait(), self.weights))
+        self.terms = [(*vehicle_terms(self.queue[a], self.predicted[a], self.wait[a], self.weights), 0.0) for a in range(4)]
+        self.terms.append((0.0, 0.0, ped_score(len(j.waiting_peds), j.longest_ped_wait(), self.weights)))
+        self.scores = [sum(x) for x in self.terms]
 
         lost = [C.APPROACHES[a] for a in range(4) if self.modes[a] == FALLBACK != before[a]]
         back = [C.APPROACHES[a] for a in range(4) if before[a] == FALLBACK != self.modes[a]]

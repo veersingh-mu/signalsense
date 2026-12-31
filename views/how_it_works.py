@@ -8,7 +8,10 @@ from components import crossroads, panel
 from engine import config as C
 from engine.bandit import BANDIT_FILE
 from engine.controllers import ped_score, vehicle_score
+from engine.explain import RULES, questions
 from engine.predictor import DATA, model_metrics
+from engine.runner import make_controller, make_junction
+from engine.demand import generate
 from views import ui
 
 st.title("How It Works", anchor=False)
@@ -71,6 +74,52 @@ A reported fault, a count stuck for {C.STUCK_AFTER_S} s of green, or no reading 
 - **Degraded** ({C.QUALITY_FALLBACK} to {C.QUALITY_NORMAL}): the count is averaged with its last {C.QUALITY_WINDOW_S} s. Its green lasts at least {C.DEGRADED_MIN_GREEN} s and at most {C.DEGRADED_MAX_GREEN} s, instead of {C.MIN_GREEN} and {C.MAX_GREEN}, so a wrong count can neither cut it short nor hold it long.
 - **Fallback** (below {C.QUALITY_FALLBACK}): that road gets a fixed {C.FIXED_GREEN_S} s, at least as often as in the fixed plan.
 """)
+
+
+
+@st.cache_data
+def past_decisions():
+    """Three decisions from one saved-seed run with an ambulance and a failed sensor."""
+    s = C.SCENARIOS["sensor_failure"]
+    j = make_junction("builtin", s, generate(s, C.DEFAULT_SEED), make_controller("adaptive", s), C.DEFAULT_SEED)
+    while j.t < j.duration:
+        if j.t == 700:
+            j.add_ambulance(3)
+        j.step()
+    return questions(j)
+
+
+def ask(i, d):
+    """One past decision: guess the green and the rule, then see what the log says."""
+    with st.container(key=f"panel_check_{i}"):
+        st.subheader(f"Question {i} of 3", anchor=False)
+        note = f" An ambulance is waiting on {C.APPROACHES[d.ambulance]}." if d.ambulance is not None else ""
+        st.markdown(f"At {d.t} s, {d.from_phase} had been green for {d.held_s} s.{note}")
+        ui.small_table([{"Phase": p, "Queue": f"{q:.0f} people" if p == "Pedestrians" else "Unknown" if m == "fallback" else f"{q:.1f} PCU",
+                                "Wait": f"{w} s", "Sensor": m.capitalize(), "Score": d.scores[p]}
+                               for p, (q, w), m in zip(C.PHASES, d.seen, [*d.quality, "normal"])])
+        with st.form(f"check_form_{i}", border=False):
+            left, right = ui.grid(f"inset_check_{i}", 6, 6)
+            phase = left.radio("Which phase got green next?", [p for p in C.PHASES if p != d.from_phase], index=None, key=f"check_phase_{i}")
+            rule = right.radio("Why?", RULES[:4], index=None, key=f"check_rule_{i}")
+            if st.form_submit_button("Show the answer") and phase and rule:
+                st.session_state.setdefault("check", {})[i] = (phase == d.to_phase, rule == d.rule)
+            elif i not in st.session_state.get("check", {}) and (phase is None) != (rule is None):
+                st.caption("Choose an answer to both questions first")
+        if i in st.session_state.get("check", {}):
+            a, b = st.session_state.check[i]
+            st.markdown(f"**{'Both right' if a and b else 'One of two right' if a or b else 'Not this time'}.** From the log: "
+                        f"{d.to_phase} got green. Rule: {d.rule}. {d.reason} {d.counterfactual}")
+
+
+with ui.section("check", "Operator check"):
+    st.markdown("Can a person tell what the controller will do, and why? These are three real decisions from the log of one simulated run. "
+                "Asking operators questions like these is a way to test whether the explanations work. We have not run such a study yet.")
+for i, d in enumerate(past_decisions(), 1):
+    ask(i, d)
+answers = st.session_state.get("check", {})
+if len(answers) == 3:
+    st.markdown(f"**You got {sum(a + b for a, b in answers.values())} of 6 answers right**")
 
 with ui.section("ml", "Demand prediction"):
     m = model_metrics()

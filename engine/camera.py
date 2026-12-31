@@ -52,6 +52,11 @@ class CameraJunction(Junction):
     def vehicle_near(self, a: int) -> bool:
         return bool(self.seen(a)) if a in SIDES else super().vehicle_near(a)
 
+    def pcu_arriving(self, a: int, start: int, end: int) -> float:
+        if a not in SIDES:
+            return super().pcu_arriving(a, start, end)
+        return sum(pcu(self.recording["entered"][t % self.length][SIDES[a]]) for t in range(start, end))
+
     def _arrivals(self) -> None:
         super()._arrivals()
         for a, side in SIDES.items():

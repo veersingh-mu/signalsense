@@ -1,5 +1,3 @@
-from dataclasses import asdict
-
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -7,12 +5,13 @@ import streamlit as st
 from components import junction_view, live_chart, panel
 from engine import config as C
 from engine import sumo_adapter
+from engine.explain import RULES, log_rows
 from services import external
 from views import state, ui
 
 SIMULATORS = {"builtin": "Built-in simulator", "sumo": "SUMO via TraCI"}
 BADGES = {"normal": ("green", ":material/check_circle:"), "degraded": ("orange", ":material/warning:"), "fallback": ("red", ":material/sensors_off:")}
-STATUS = {"adaptive": "Adaptive", "emergency": "Emergency priority", "fallback": "Sensor fallback"}
+STATUS = {"adaptive": "Adaptive", "emergency": "Emergency priority", "fallback": "Sensor fallback", "operator": "Operator override"}
 
 
 def set_running(value):
@@ -71,6 +70,38 @@ def sensors(run):
             colour, icon = BADGES[mode]
             col.markdown(f"**{name}**")
             col.badge(f"{mode.capitalize()} {q.score:.2f}", icon=icon, color=colour)
+
+
+def force():
+    run = state.current()
+    run["adaptive"].override(st.session_state.force_phase, st.session_state.force_seconds)
+
+
+def operator(run):
+    """A person can always take the signal. Amber, all-red and minimum green still apply."""
+    j, done = run["adaptive"], state.finished(run)
+    with st.container(key="panel_operator"):
+        st.subheader("Operator override", anchor=False)
+        phase, seconds, go, stop = ui.grid("inset_operator", 3, 3, 3, 3, vertical_alignment="bottom")
+        phase.selectbox("Phase", range(5), format_func=C.PHASES.__getitem__, key="force_phase", disabled=done)
+        seconds.number_input("Green (s)", C.MIN_GREEN, 120, 30, 5, key="force_seconds", disabled=done)
+        go.button("Force phase", on_click=force, disabled=done, width="stretch")
+        stop.button("Release", on_click=j.release, disabled=not j.forced, width="stretch")
+        if j.forced:
+            left = j.hold_left()
+            name = C.PHASES[j.forced["phase"]]
+            st.caption(f"{name} is held for {left} more s." if left is not None else f"Changing to {name} after minimum green, amber and all-red.")
+        else:
+            st.caption("Applies to SignalSense only. It always goes through amber and all-red, and is written to the log. "
+                       "It also outranks ambulance priority. Pedestrians get at least 20 s.")
+
+
+def last_decision(d):
+    """The numbers and the rule behind the latest change."""
+    st.markdown(f"**At {d.t} s, {d.to_phase} was chosen. Rule: {d.rule}.**")
+    ui.small_table([{"Phase": p, "a × Q": q, "b × W": w, "c × P": c, "S": s} for (p, s), (q, w, c) in zip(d.scores.items(), d.terms)])
+    if d.counterfactual:
+        st.markdown(d.counterfactual)
 
 
 def place_line(name):
@@ -169,11 +200,12 @@ def live():
     with board:
         metric_strip(fm, am)
     progress = "Completed" if done else "Running" if run["running"] else "Paused" if fixed.t else "Ready"
-    panel("status", "status", time=f"{fixed.t // 60:02d}:{fixed.t % 60:02d}", progress=progress, mode=ctrl.mode,
-          duration=f"{run['duration'] // 60:02d}:{run['duration'] % 60:02d}", mode_label=STATUS[ctrl.mode],
+    panel("status", "status", time=f"{fixed.t // 60:02d}:{fixed.t % 60:02d}", progress=progress, mode="operator" if adaptive.forced else ctrl.mode,
+          duration=f"{run['duration'] // 60:02d}:{run['duration'] % 60:02d}", mode_label=STATUS["operator" if adaptive.forced else ctrl.mode],
           details=[f"Seed {run['seed']}", SIMULATORS[run["simulator"]]])
     controls(run)
     sensors(run)
+    operator(run)
     if am.ambulance_wait is not None:
         st.caption(f"Ambulance stopped time: {fm.ambulance_wait:.0f} s under fixed timing, {am.ambulance_wait:.0f} s under "
                    "SignalSense (average per ambulance, including any still queued).")
@@ -184,7 +216,9 @@ def live():
         last = adaptive.decisions[-1] if adaptive.decisions else None
         ui.scores(C.PHASES, ctrl.scores, adaptive.phase,
                   last.reason if last else "North starts green. The first decision comes after the minimum green.")
-        st.caption("The controller switches when another score leads by more than "
+        if last:
+            last_decision(last)
+        st.caption("S = a × Q + b × W + c × P: queue, wait and pedestrians. The controller switches when another score leads by more than "
                    f"{C.SWITCH_MARGIN}, the green runs out of traffic, or a safety rule applies.")
     with right.container(key="panel_demand", height="stretch"):
         st.subheader("Queue and predicted demand", anchor=False)
@@ -216,22 +250,20 @@ def decision_log(run):
     with st.container(key="panel_log"):
         head, pick, get = ui.grid("inset_log", 3, 6, 3, vertical_alignment="center")
         head.subheader("Decision log", anchor=False)
-        rows = [asdict(d) for d in run["adaptive"].decisions]
-        kinds = ["score", "gap_out", "max_green", "fairness", "pedestrian", "emergency", "fallback"]
-        chosen = pick.multiselect("Filter by trigger", kinds, format_func=lambda k: k.replace("_", " ").capitalize(), key="log_filter")
+        rows = log_rows(run["adaptive"])
+        chosen = pick.multiselect("Filter by rule", RULES[:-1], key="log_filter")
         if not rows:
             st.caption("No decisions yet")
             return
         df = pd.DataFrame(rows)
-        full = pd.concat([df.drop(columns="scores"), pd.DataFrame(list(df["scores"])).add_prefix("score_")], axis=1)
-        get.download_button("Download all", full.to_csv(index=False), "signalsense_decisions.csv", "text/csv",
+        get.download_button("Download all", df.to_csv(index=False), "signalsense_decisions.csv", "text/csv",
                             icon=":material/download:", width="stretch")
-        shown = df[df.trigger.isin(chosen)] if chosen else df
+        shown = df[df.rule.isin(chosen)] if chosen else df
         shown = shown.tail(10).iloc[::-1]
         ui.table(pd.DataFrame({
-            "Time (s)": shown.t, "From": shown.from_phase, "To": shown.to_phase,
-            "Trigger": shown.trigger.str.replace("_", " ").str.capitalize(), "Reason": shown.reason}),
-            "log", wide="Reason", lamps=("Trigger", {"Emergency": "#C62828", "Fallback": "#F4B52B", "Pedestrian": "#7A3FB0", "Fairness": "#0A0D13"}))
+            "Time (s)": shown.time_s, "From": shown.from_phase, "To": shown.phase,
+            "Green (s)": ["Now" if pd.isna(g) else f"{g:.0f}" for g in shown.green_s], "Rule": shown.rule, "Reason": shown.reason}),
+            "log", wide="Reason", lamps=("Rule", {"Ambulance priority": "#C62828", "Sensor fallback": "#F4B52B", "Max-wait safeguard": "#7A3FB0", "Operator override": "#0A0D13"}))
 
 
 live()

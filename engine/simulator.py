@@ -1,11 +1,14 @@
 """One-second-step junction model shared by every controller."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from bisect import bisect_left
+from dataclasses import dataclass, field
 
 from . import config as C
 from . import metrics
+from .controllers import Choice
 from .demand import Demand
+from .explain import RULE_OF, counterfactual
 from .sensing import Sensors
 
 
@@ -46,6 +49,14 @@ class Decision:
     trigger: str
     scores: dict[str, float]
     reason: str
+    rule: str = ""
+    counterfactual: str = ""
+    held_s: int = 0                       # how long the outgoing phase had been green
+    green_s: int | None = None            # how long the chosen phase then stayed green
+    quality: list[str] = field(default_factory=list)
+    terms: list[tuple[float, float, float]] = field(default_factory=list)
+    seen: list[tuple[float, int]] = field(default_factory=list)      # queue and longest wait the controller used
+    ambulance: int | None = None
 
 
 class Junction:
@@ -74,6 +85,7 @@ class Junction:
         self.queue_sum = 0.0
         self.queue_history: list[float] = []
         self.decisions: list[Decision] = []
+        self.forced: dict | None = None      # operator override: phase, seconds, start
         self.released_now: list[Vehicle] = []
         self.served_now = 0
         self._ai = self._pi = 0
@@ -88,6 +100,17 @@ class Junction:
 
     def fail_sensor(self, approach: int, seconds: int = C.MANUAL_SENSOR_FAIL_S) -> None:
         self.manual_fail_until[approach] = self.t + seconds
+
+    def override(self, phase: int, seconds: int) -> None:
+        """An operator holds one phase green. The change still waits for minimum green, amber and all-red."""
+        least = C.PED_PHASE_S if phase == C.PED else C.MIN_GREEN
+        here = self.phase == phase and self.light == "green"
+        self.forced = {"phase": phase, "seconds": max(seconds, least), "start": self.t if here else None}
+        if here:
+            self.log(phase, "operator", f"Operator override: {C.PHASES[phase]} stays green for {self.forced['seconds']} s.")
+
+    def release(self) -> None:
+        self.forced = None
 
     # ---- measurements ----------------------------------------------------
     def lane_vehicles(self, a: int) -> list[Vehicle]:
@@ -109,6 +132,15 @@ class Junction:
 
     def longest_ped_wait(self) -> int:
         return self.t - self.waiting_peds[0].arrived_at if self.waiting_peds else 0
+
+    def pcu_arriving(self, a: int, start: int, end: int) -> float:
+        """PCU that this run's demand brings to an approach in [start, end)."""
+        cars = self.demand.vehicles
+        lo, hi = (bisect_left(cars, t, key=lambda v: v.t) for t in (start, end))
+        return sum(C.PCU[v.kind] for v in cars[lo:hi] if v.approach == a)
+
+    def peds_arriving(self, start: int, end: int) -> int:
+        return bisect_left(self.demand.pedestrians, end) - bisect_left(self.demand.pedestrians, start)
 
     @property
     def elapsed(self) -> int:
@@ -211,9 +243,12 @@ class Junction:
 
     def _signals(self) -> None:
         if self.light == "green":
-            choice = self.controller.decide(self)
+            choice = self._operator() if self.forced else self.controller.decide(self)
             if choice is None or choice.phase == self.phase:
                 return
+            last = next((d for d in reversed(self.decisions) if d.from_phase != d.to_phase), None)
+            if last:
+                last.green_s = self.elapsed
             self.log(choice.phase, choice.trigger, choice.reason)
             self.next_phase = choice.phase
             self.last_green_end[self.phase] = self.t
@@ -224,9 +259,33 @@ class Junction:
         elif self.light == "all_red" and self.elapsed >= C.ALL_RED_S:
             self.light, self.phase, self.since = "green", self.next_phase, self.t + 1
 
+    def _operator(self) -> Choice | None:
+        phase, seconds, start = self.forced.values()
+        if self.phase != phase:
+            least = C.PED_PHASE_S if self.phase == C.PED else C.MIN_GREEN
+            return (Choice(phase, "operator", f"Operator override: {C.PHASES[phase]} gets green for {seconds} s.")
+                    if self.elapsed >= least else None)
+        if start is None:
+            start = self.forced["start"] = self.since
+        if self.t - start < seconds:
+            return None
+        self.forced = None
+        return self.controller.decide(self)
+
     def log(self, to_phase: int, trigger: str, reason: str) -> None:
         scores = {p: round(s, 3) for p, s in zip(C.PHASES, self.controller.scores)}
-        self.decisions.append(Decision(self.t, C.PHASES[self.phase], C.PHASES[to_phase], trigger, scores, reason))
+        c = self.controller
+        what_if = counterfactual(self, self.t, to_phase) if to_phase != self.phase and trigger != "fixed_plan" else ""
+        seen = list(zip([round(q, 1) for q in getattr(c, "queue", [])], getattr(c, "wait", [])))
+        self.decisions.append(Decision(
+            self.t, C.PHASES[self.phase], C.PHASES[to_phase], trigger, scores, reason, RULE_OF[trigger], what_if, self.elapsed,
+            quality=list(c.modes), terms=[tuple(round(x, 3) for x in row) for row in c.terms],
+            seen=[*seen, (len(self.waiting_peds), self.longest_ped_wait())], ambulance=c.emergency_approach))
+
+    def hold_left(self) -> int | None:
+        """Seconds of operator override still to run, once its phase is green."""
+        start = self.forced["start"]
+        return None if start is None else max(0, self.forced["seconds"] - (self.t - start))
 
     # ---- output ----------------------------------------------------------
     def metrics(self) -> metrics.MetricSnapshot:
@@ -240,7 +299,7 @@ class Junction:
             "phase": self.phase,
             "light": self.light,
             "elapsed": shown,
-            "remaining": self.controller.remaining(self),
+            "remaining": self.hold_left() if self.forced else self.controller.remaining(self),
             "walk": self.phase == C.PED and self.light == "green" and self.t - self.since < C.PED_WALK_S,
             "queue": [round(self.queue_pcu(a), 1) for a in range(4)],
             "peds": len(self.waiting_peds),
