@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SignalSense camera</title>
+<link rel="preload" as="image" href="street.webp" fetchpriority="high">
 <link rel="stylesheet" href="../components.panels/tokens.css">
 <link rel="stylesheet" href="../components.panels/grid.css">
 <style>
@@ -15,7 +16,7 @@
   body { margin: 0; font-family: "Chivo Mono", ui-monospace, Consolas, monospace; font-weight: 500; font-variant-ligatures: none; font-variant-numeric: tabular-nums; color: var(--ink); }
   #root { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); }
   .film { grid-column: span 8; } .side { grid-column: span 4; background: var(--ink); color: var(--paper); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-16); }
-  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--ink); }
+  video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--ink) url(data:image/webp;base64,UklGRpgAAABXRUJQVlA4IIwAAABwAwCdASoYAA4APxFwsFAsJiSisAgBgCIJZQAIEAPQizfrJGAA/iZuAqA7uaWKeFMs9rERWNWMkeD7IbhwpoTpBxUDQ9y4+4ZbQj6MhdTX/9WyC/gL978zRCREt9NTqrppYyQle+76cc44WkhVwniZ1M0GWVaEypJ+qC6qv7X9QBOFKkJFUFWo8oAAAA==) center / cover; }      /* a tiny blurred copy, seen until the picture arrives */
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-24); padding-top: var(--space-16); font-size: var(--type-label); color: var(--quiet); }
   button { font-family: inherit; font-size: var(--type-body); font-weight: 800; min-height: 48px; min-width: 128px; padding: 0 var(--space-24); border: 0; background: var(--accent); color: var(--color-on-accent); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
     transition: background-color var(--motion-time) var(--motion-curve), scale var(--motion-time) var(--motion-curve); }
@@ -46,7 +47,7 @@
 <body>
 <div id="root">
   <div class="film">
-    <video id="film" muted playsinline preload="metadata" poster="street.jpg" aria-label="Street video with a box around every counted vehicle"></video>
+    <video id="film" muted playsinline preload="auto" aria-label="Street video with a box around every counted vehicle"></video>
     <div class="bar"><button id="play" type="button">Play</button>
       <span class="key"><i style="background:var(--paper)"></i>Moving right</span><span class="key"><i style="background:var(--ink)"></i>Moving left</span><span id="clock"></span></div>
   </div>
@@ -63,7 +64,7 @@ const $ = (id) => document.getElementById(id), film = $("film");
 const ROADS = ["North", "East", "South", "West", "Pedestrians"], KINDS = ["two_wheeler", "car", "auto", "truck", "bus"];
 const FROM = ["Camera, moving right", "Simulated", "Camera, moving left", "Simulated", "Simulated"];
 const cell = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
-let data = null, loop = 0, shown = -1;
+let data = null, loop = 0, shown = -1, wanted = false;
 
 const roads = ROADS.map((name, i) => {
   const tr = document.createElement("tr"), th = document.createElement("th"), lamp = cell("span", "", "lamp");
@@ -93,15 +94,26 @@ function draw(force) {
   });
   $("clock").textContent = `Video ${sec + 1} of ${data.seconds} s, signal running for ${t + 1} s`;
 }
-film.addEventListener("ended", () => { loop = (loop + 1) % (data.rows.length / data.seconds); film.currentTime = 0; film.play(); });
-$("play").addEventListener("click", () => film.paused ? film.play() : film.pause());
-for (const e of ["play", "pause"]) film.addEventListener(e, () => { $("play").textContent = film.paused ? "Play" : "Pause"; });
+film.addEventListener("ended", () => { loop = (loop + 1) % (data.rows.length / data.seconds); film.currentTime = 0; play(); });
+const label = () => { $("play").textContent = !wanted ? "Play" : film.src && !film.paused && film.readyState > 2 ? "Pause" : "Loading"; };
+const play = () => film.play().catch(() => {});
+$("play").addEventListener("click", () => { wanted = !wanted; if (wanted) play(); else film.pause(); label(); });
+for (const e of ["play", "playing", "waiting", "pause"]) film.addEventListener(e, label);
+
+// The picture comes first, whole. Only then does the video start downloading, and it plays while it downloads.
+// A browser that needs the whole file first (Safari, because the app's server cannot send parts) gets it as a blob.
+function load() {
+  const file = film.canPlayType('video/mp4; codecs="av01.0.04M.08"') ? "street-av1.mp4" : "street.mp4";
+  film.addEventListener("error", () => fetch("street.mp4").then((r) => r.blob()).then((b) => { film.src = URL.createObjectURL(b); if (wanted) play(); }), { once: true });
+  film.src = file; if (wanted) play();
+}
+const picture = new Image(); picture.fetchPriority = "high";
+picture.onload = () => { film.poster = picture.src; load(); }; picture.onerror = load; picture.src = "street.webp";
 setInterval(draw, 200);
 
 addEventListener("message", (e) => {
   if (e.data?.type !== "streamlit:render") return;
   data = e.data.args.data;
-  if (!film.src) fetch("street.mp4").then((r) => r.blob()).then((b) => { film.src = URL.createObjectURL(b); });
   draw(true);
 });
 let height = 0;
