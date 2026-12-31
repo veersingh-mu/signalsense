@@ -20,6 +20,7 @@ class Demand:
     vehicles: tuple[Arrival, ...]
     pedestrians: tuple[int, ...]
     duration: int
+    seed: int = 0
 
 
 def average_pcu(mix: dict[str, float]) -> float:
@@ -45,4 +46,4 @@ def generate(scenario: C.Scenario, seed: int, duration: int = C.DEFAULT_DURATION
                 vehicles.append(Arrival(t, a, kind, turn_rng.choices(turns, turn_shares)[0]))
         if rng.random() < scenario.ped_per_h / 3600:
             pedestrians.append(t)
-    return Demand(tuple(vehicles), tuple(pedestrians), duration)
+    return Demand(tuple(vehicles), tuple(pedestrians), duration, seed)

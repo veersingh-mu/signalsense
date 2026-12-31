@@ -5,6 +5,8 @@ import pytest
 import requests
 from streamlit.testing.v1 import AppTest
 
+from engine import config as C
+from engine.runner import kinds
 from views import state
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,7 +59,18 @@ def test_evidence_can_be_regenerated():
     app.switch_page("views/evidence.py").run()
     next(b for b in app.button if b.label == "Run again").click().run(timeout=90)
     assert not app.exception
-    assert len(app.session_state.evidence) == 5 * 3 * 5
+    assert len(app.session_state.evidence) == 5 * sum(len(kinds(s)) for s in C.SCENARIOS.values())
+
+
+def test_sensor_noise_slider_and_badges():
+    app = open_app()
+    next(s for s in app.slider if "noise" in s.label).set_value(35).run()
+    assert not app.exception and app.session_state.run["adaptive"].sensors.noise == 0.35
+    assert app.session_state.run["fixed"].sensors.noise == 0
+    press(app, "Fail sensor")
+    press(app, "Start")
+    text = " ".join(m.value for m in app.markdown)
+    assert "Fallback" in text and "Normal" in text
 
 
 def test_guided_demo_reaches_its_end(monkeypatch):

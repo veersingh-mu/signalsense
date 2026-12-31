@@ -53,9 +53,23 @@ with ui.section("safety", "Safety rules"):
 - Every vehicle green lasts at least {C.MIN_GREEN} s.
 - Pedestrians get {C.PED_PHASE_S} s: {C.PED_WALK_S} s to start and {C.PED_PHASE_S - C.PED_WALK_S} s to finish crossing.
 - After {C.PED_WAIT_LIMIT} s of pedestrian waiting, or {C.STARVATION_LIMIT} s without green for a queued approach, that phase is served next.
-- If any sensor fails, the signal uses fixed timing until data has been healthy for {C.SENSOR_RECOVERY} s. Automatic ambulance priority is off during this time.
+- If one road's sensor data becomes unreliable, that road gets fixed timing until its data has been healthy for {C.SENSOR_RECOVERY} s. The other roads stay adaptive. If all four fail, the whole junction runs the fixed plan.
+- Automatic ambulance priority is off on a road whose sensor has failed.
 
 The wait limits are triggers, not guarantees: the minimum green and clearance still have to finish first.
+""")
+
+with ui.section("quality", "Can the data be trusted?"):
+    st.markdown(f"""
+Every road's data gets a score from 0 to 1, every second:
+
+score = (1 − share of readings missing) × (1 − share of impossible jumps), over the last {C.QUALITY_WINDOW_S} s
+
+A reported fault, a count stuck for {C.STUCK_AFTER_S} s of green, or no reading for {C.STALE_AFTER_S} s sets it to 0.
+
+- **Normal** ({C.QUALITY_NORMAL} or more): the count is used as it is.
+- **Degraded** ({C.QUALITY_FALLBACK} to {C.QUALITY_NORMAL}): the count is averaged with its last {C.QUALITY_WINDOW_S} s. Its green lasts at least {C.DEGRADED_MIN_GREEN} s and at most {C.DEGRADED_MAX_GREEN} s, instead of {C.MIN_GREEN} and {C.MAX_GREEN}, so a wrong count can neither cut it short nor hold it long.
+- **Fallback** (below {C.QUALITY_FALLBACK}): that road gets a fixed {C.FIXED_GREEN_S} s, at least as often as in the fixed plan.
 """)
 
 with ui.section("ml", "Demand prediction"):

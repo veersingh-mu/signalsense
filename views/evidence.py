@@ -4,16 +4,18 @@ import streamlit as st
 
 from engine import config as C
 from engine.predictor import best_control
-from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH, run
+from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH, kinds, run
 from views import ui
 
 NAMES = {s.id: s.name for s in C.SCENARIOS.values()}
+TICKS = {s: n.replace(" (", "<br>(").replace(" ", "<br>", 1) if len(n) > 12 else n for s, n in NAMES.items()}
+LABELS = {**C.CONTROLLERS, C.NO_FALLBACK: "Adaptive, no fallback"}
 METRICS = {"avg_wait": "Average wait (s)", "queue_pcu": "Average queue (PCU)", "throughput": "Vehicles cleared",
            "max_wait": "Longest wait (s)", "ped_wait": "Pedestrian wait (s)"}
 
 
 def experiment(seeds):
-    jobs = [(s, k, seed) for s in C.SCENARIOS.values() for k in C.CONTROLLERS for seed in C.EVIDENCE_SEEDS[:seeds]]
+    jobs = [(s, k, seed) for s in C.SCENARIOS.values() for k in kinds(s) for seed in C.EVIDENCE_SEEDS[:seeds]]
     bar, rows = st.progress(0.0, "Running matched simulations"), []
     for i, (s, k, seed) in enumerate(jobs, 1):
         rows.append(run(s, k, seed, forecast=best_control()).row())
@@ -37,8 +39,9 @@ else:
     st.stop()
 get.download_button("Download CSV", df.to_csv(index=False), "signalsense_evidence.csv", "text/csv", icon=":material/download:", width="stretch")
 
-mean = df.groupby(["scenario", "controller"])[list(METRICS) + ["idle_fuel_l", "co2_kg"]].mean()
-order = list(C.SCENARIOS)
+every = df.groupby(["scenario", "controller"])[list(METRICS) + ["idle_fuel_l", "co2_kg"]].mean()
+mean = every[every.index.get_level_values("controller").isin(C.CONTROLLERS)]
+order = [s for s in C.SCENARIOS if s in set(df.scenario)]
 wait = mean["avg_wait"].unstack().loc[order]
 wins, wins_tuned = int((wait.adaptive < wait.fixed).sum()), int((wait.adaptive < wait.tuned).sum())
 finding, picture = ui.grid("finding", 4, 8)
@@ -50,7 +53,7 @@ with finding.container(key="ink_finding", height="stretch", vertical_alignment="
 
 with picture.container(key="panel_wait", height="stretch"):
     st.subheader("Average wait by scenario", anchor=False)
-    fig = go.Figure([go.Bar(name=label, x=[NAMES[s] for s in order], y=wait[k], marker_color=ui.COLOURS[label],
+    fig = go.Figure([go.Bar(name=label, x=[TICKS[s] for s in order], y=wait[k], marker_color=ui.COLOURS[label],
                             text=wait[k].round(0).astype(int), textposition="outside", cliponaxis=False)
                      for k, label in C.CONTROLLERS.items()])
     ui.chart(ui.style(fig, 360, "Seconds"), "wait_chart")
@@ -64,7 +67,7 @@ with st.container(key="panel_seeds"):
         fig.add_scatter(name=label, x=x, y=part.avg_wait, mode="markers", marker=dict(color=ui.COLOURS[label], size=7, opacity=.75),
                         customdata=part.seed, hovertemplate="Seed %{customdata}: %{y:.1f} s")
     ui.style(fig, 320, "Average wait (s)").update_layout(hovermode="closest")
-    fig.update_xaxes(tickvals=list(range(len(order))), ticktext=[NAMES[s] for s in order])
+    fig.update_xaxes(tickvals=list(range(len(order))), ticktext=[TICKS[s] for s in order])
     ui.chart(fig, "seed_chart")
 
 with st.container(key="panel_table"):
@@ -86,15 +89,32 @@ with st.container(key="panel_table"):
                     trade.append(f"- **Trade-off, {NAMES[s]}:** {label[0].lower() + label[1:]} is {x:.1f} with Adaptive and {y:.1f} with {C.CONTROLLERS[other]}.")
     st.markdown("\n".join(trade) if trade else "Adaptive was not worse than either baseline on any measure in these runs.")
 
+with ui.section("fallback", "When the sensors are wrong"):
+    cases = [s for s in ("noisy", "sensor_failure") if (s, C.NO_FALLBACK) in every.index]
+    if not cases:
+        st.markdown("Press Run again to compare the controller with and without its fallback.")
+    else:
+        rows, words = [], []
+        for s in cases:
+            for k in ("fixed", C.NO_FALLBACK, "adaptive"):
+                rows.append({"Scenario": NAMES[s], "Controller": "Adaptive with fallback" if k == "adaptive" else LABELS[k],
+                             **{label: every.loc[(s, k), m] for m, label in METRICS.items() if m != "queue_pcu"}})
+            x, y = every.loc[(s, "adaptive"), "avg_wait"], every.loc[(s, C.NO_FALLBACK), "avg_wait"]
+            result = "made no real difference" if abs(x - y) < 0.5 else "helped" if x < y else "cost a little"
+            words.append(f"- **{NAMES[s]}:** the fallback {result}. Average wait was {x:.1f} s with it and {y:.1f} s without it.")
+        st.markdown("The same controller, with and without its data checks\n\n" + "\n".join(words))
+        ui.table(pd.DataFrame(rows), "fallback_table", lamps=("Controller", {**ui.COLOURS, "Adaptive with fallback": ui.LIVE, LABELS[C.NO_FALLBACK]: ui.SOFT}))
+
 if SUMO_EVIDENCE_PATH.exists():
     with ui.section("sumo", "Checked in SUMO"):
         sumo = pd.read_csv(SUMO_EVIDENCE_PATH)
-        sm = sumo.groupby(["scenario", "controller"])[list(METRICS)].mean()
+        order = [s for s in order if s in set(sumo.scenario)]
+        sm = sumo[sumo.controller.isin(C.CONTROLLERS)].groupby(["scenario", "controller"])[list(METRICS)].mean()
         sw = sm["avg_wait"].unstack().loc[order]
         st.markdown(f"The same controllers and traffic, with vehicles moved by SUMO, an independent open-source traffic simulator. "
                     f"Adaptive had a lower average wait in {int((sw.adaptive < sw.fixed).sum())} of {len(order)} scenarios against Fixed, "
                     f"and in {int((sw.adaptive < sw.tuned).sum())} of {len(order)} against Tuned fixed.")
-        fig = go.Figure([go.Bar(name=label, x=[NAMES[s] for s in order], y=sw[k], marker_color=ui.COLOURS[label],
+        fig = go.Figure([go.Bar(name=label, x=[TICKS[s] for s in order], y=sw[k], marker_color=ui.COLOURS[label],
                                 text=sw[k].round(0).astype(int), textposition="outside", cliponaxis=False)
                          for k, label in C.CONTROLLERS.items()])
         ui.chart(ui.style(fig, 320, "Average wait (s)"), "sumo_chart")
@@ -107,6 +127,7 @@ if SUMO_EVIDENCE_PATH.exists():
                    "The controller was not retuned for SUMO.")
         st.download_button("Download SUMO CSV", sumo.to_csv(index=False), "signalsense_evidence_sumo.csv", "text/csv", icon=":material/download:")
 
+order = list(wait.index)
 with ui.section("fuel", "Estimated idling fuel and CO₂"):
     st.markdown("Estimate based on configurable assumptions, for one 15-minute run")
     saved = pd.DataFrame({"Scenario": [NAMES[s] for s in order]})

@@ -6,7 +6,7 @@ from concurrent.futures import ProcessPoolExecutor
 import pandas as pd
 
 from engine import config as C
-from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH, run
+from engine.runner import EVIDENCE_PATH, SUMO_EVIDENCE_PATH, kinds, run
 from engine.predictor import best_control
 
 
@@ -18,7 +18,7 @@ def job(args):
 if __name__ == "__main__":
     simulator = "sumo" if "--sumo" in sys.argv else "builtin"
     seeds = C.EVIDENCE_SEEDS[:10] if simulator == "sumo" else C.EVIDENCE_SEEDS
-    jobs = [(s, k, seed, simulator) for s in C.SCENARIOS for k in C.CONTROLLERS for seed in seeds]
+    jobs = [(s, k, seed, simulator) for s in C.SCENARIOS for k in kinds(C.SCENARIOS[s]) for seed in seeds]
     with ProcessPoolExecutor(max_workers=6) as pool:
         rows = list(pool.map(job, jobs, chunksize=5))
     df = pd.DataFrame(rows).drop(columns="ambulance_wait")

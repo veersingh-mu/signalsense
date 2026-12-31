@@ -59,7 +59,7 @@ pytest
 
 ```bash
 python scripts/train_model.py     # demand model and its test error
-python scripts/run_evidence.py    # 5 scenarios x 3 controllers x 20 seeds
+python scripts/run_evidence.py    # every scenario and controller x 20 seeds
 python scripts/train_bandit.py    # learning lab
 python scripts/run_evidence.py --sumo      # optional: the same experiment in SUMO, 10 seeds
 python scripts/build_sumo_network.py       # optional: rebuild the SUMO junction

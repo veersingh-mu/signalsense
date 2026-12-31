@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from . import config as C
 from . import metrics
 from .demand import Demand
+from .sensing import Sensors
 
 
 @dataclass
@@ -66,6 +67,8 @@ class Junction:
         self.last_green_end = [0] * len(C.PHASES)
         self.sensor_ok = [True] * 4
         self.manual_fail_until = [0] * 4
+        self.sensors = Sensors(demand.seed, scenario.sensor_noise)
+        self.readings = [None] * 4
         self.arrived_pcu = [0.0] * 4
         self.released = 0
         self.queue_sum = 0.0
@@ -203,6 +206,7 @@ class Junction:
         for a in range(4):
             scheduled = window is not None and a == failed and window[0] <= self.t < window[1]
             self.sensor_ok[a] = not scheduled and self.t >= self.manual_fail_until[a]
+        self.readings = self.sensors.read(self)
         self.controller.observe(self)
 
     def _signals(self) -> None:
@@ -243,7 +247,7 @@ class Junction:
             "served": self.served_now,
             "vehicles": [[v.id, v.kind, a, v.lane, round(v.x, 1)] for a in range(4) for v in self.lane_vehicles(a)],
             "released": [[v.id, v.kind, v.approach, v.lane, v.turn, v.released_at] for v in self.released_now],
-            "sensor_ok": list(self.sensor_ok),
+            "sensor_ok": [m != "fallback" for m in getattr(self.controller, "modes", [])] or list(self.sensor_ok),
             "mode": self.controller.mode,
             "emergency": self.controller.emergency_approach,
         }

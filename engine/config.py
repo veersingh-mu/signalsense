@@ -58,8 +58,21 @@ PED_WAIT_NORM_S = 60
 EWMA_KEEP = 0.95
 PREDICT_EVERY_S = 5
 
+# Data quality (engine/sensing.py)
+QUALITY_NORMAL = 0.7
+QUALITY_FALLBACK = 0.4
+QUALITY_WINDOW_S = 20
+STALE_AFTER_S = 5
+STUCK_AFTER_S = int(STORAGE_M / SPEED_MPS) + 5      # longer than any vehicle needs to reach the stop line
+JUMP_LIMIT_PCU = LANES * max(PCU.values())     # one of the largest vehicles joining or leaving in every lane, each second
+NOISE_DRIFT_KEEP = 0.98
+NOISE_DROP_SHARE = 0.2                         # a sensor with 35% count error also loses 7% of its readings
+DEGRADED_MIN_GREEN = 12
+DEGRADED_MAX_GREEN = 50
+
 # Baselines
 FIXED_GREEN_S = 30
+FIXED_RED_S = 3 * (FIXED_GREEN_S + AMBER_S + ALL_RED_S) + PED_PHASE_S + ALL_RED_S     # red a road gets in the fixed plan
 LOST_TIME_S = 50
 MANUAL_SENSOR_FAIL_S = 60
 
@@ -69,6 +82,7 @@ CO2_KG_PER_L = {"two_wheeler": 2.31, "auto": 2.31, "car": 2.31, "bus": 2.68, "tr
 
 EVIDENCE_SEEDS = list(range(101, 121))
 CONTROLLERS = {"fixed": "Fixed", "tuned": "Tuned fixed", "adaptive": "Adaptive"}
+NO_FALLBACK = "adaptive_no_fallback"           # the same controller, but it believes every reading
 
 JUNCTIONS = {
     "Silk Board, Bengaluru": (12.9177, 77.6238),
@@ -96,6 +110,7 @@ class Scenario:
     ped_per_h: int
     sensor_fail: tuple[int, int] | None = None
     sensor_fail_approach: int = 1
+    sensor_noise: float = 0.0
 
 
 SCENARIOS = {s.id: s for s in [
@@ -105,4 +120,6 @@ SCENARIOS = {s.id: s for s in [
     Scenario("mixed", "Mixed", "Two-wheeler-heavy traffic with many pedestrians.", (550, 500, 400, 400), TWO_WHEELER_MIX, 700),
     Scenario("sensor_failure", "Sensor failure", "Peak traffic; the East sensor fails from 300 to 600 s.",
              (600, 550, 450, 400), STANDARD_MIX, 400, (300, 600)),
+    Scenario("noisy", "Noisy sensors (35% error)", "Peak traffic, but every count is wrong by 35% on average.",
+             (600, 550, 450, 400), STANDARD_MIX, 400, sensor_noise=0.35),
 ]}

@@ -60,7 +60,7 @@ class CameraJunction(Junction):
 
 def replay(recording: dict, loops: int = LOOPS) -> list[dict]:
     """One row per second: the lights, the numbers behind them, and why the signal holds or changes."""
-    controller = AdaptiveController(Forecaster(best_control()))
+    controller = AdaptiveController(Forecaster(best_control()), jump_limit=float("inf"))     # traffic in view is moving, so it may jump
     j, rows = CameraJunction(recording, controller, loops), []
     while j.t < j.duration:
         t, before = j.t, len(j.decisions)

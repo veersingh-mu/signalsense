@@ -202,7 +202,7 @@ function draw(view, a, b, mix, now) {
     c.fillStyle = SIGNAL[light]; c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fill();
     c.fillStyle = "#fff"; c.font = `800 ${r * 1.25}px "Chivo Mono"`; c.textAlign = "center"; c.textBaseline = "middle";
     c.fillText(light === "green" ? "G" : light === "amber" ? "A" : "R", p[0], p[1] + .5);
-    const edge = tall / 2 - font * 1.6, q = s.sensor_ok[i] || view.key === "fixed" ? `${s.queue[i]} PCU` : "No sensor data";
+    const edge = tall / 2 - font * 1.6, q = s.sensor_ok[i] || view.key === "fixed" ? `${s.queue[i]} PCU` : "No reliable count";
     const text = `${NAMES[i]}: ${q}`;
     if (i === 0) label(c, text, -(HALF + 3) * px, -edge, font, "right");
     if (i === 2) label(c, text, (HALF + 3) * px, edge, font, "left");
@@ -215,7 +215,7 @@ function draw(view, a, b, mix, now) {
   const text = s.light === "green" ? (s.phase === 4 ? `${s.walk ? "Walk" : "Finish crossing"}, ${timing}` : `${name} green, ${timing}`)
     : s.light === "amber" ? `${name} amber` : "All red, clearing";
   if (view.state.textContent !== text) view.state.textContent = text;
-  const note = s.mode === "fallback" ? "Sensor data unavailable. Using fixed timing."
+  const note = s.mode === "fallback" ? "Unreliable sensor data. That road uses fixed timing."
     : s.mode === "emergency" ? `Emergency priority for ${NAMES[s.emergency]}`
     : view.key === "fixed" ? "Same green time every cycle, whatever the demand" : "Green time follows measured and predicted demand";
   if (view.note.textContent !== note) { view.note.textContent = note; view.note.className = "note " + (["fallback", "emergency"].includes(s.mode) ? s.mode : ""); }

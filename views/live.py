@@ -11,6 +11,7 @@ from services import external
 from views import state, ui
 
 SIMULATORS = {"builtin": "Built-in simulator", "sumo": "SUMO via TraCI"}
+BADGES = {"normal": ("green", ":material/check_circle:"), "degraded": ("orange", ":material/warning:"), "fallback": ("red", ":material/sensors_off:")}
 STATUS = {"adaptive": "Adaptive", "emergency": "Emergency priority", "fallback": "Sensor fallback"}
 
 
@@ -50,6 +51,26 @@ def start_demo():
     state.new_run(C.SCENARIOS["unbalanced"], 101, running=True, speed=5, demo=True)
     st.session_state.live_scenario = "unbalanced"
     st.session_state.live_speed = 5
+
+
+def pick_noise():
+    state.set_noise(state.current(), st.session_state.live_noise / 100)
+
+
+def sensors(run):
+    """How far the controller trusts each approach's count, and what it does about it."""
+    ctrl = run["adaptive"].controller
+    with st.container(key="panel_sensors"):
+        head, slide = ui.grid("inset_sensors", 6, 6)
+        head.subheader("Sensor health", anchor=False)
+        head.caption("Normal uses the count. Degraded blends it with its recent average. Fallback gives that road fixed timing.")
+        st.session_state.live_noise = round(run["noise"] * 100)
+        slide.slider("Sensor noise (average count error)", 0, 50, step=5, format="%d%%", key="live_noise", on_change=pick_noise,
+                     disabled=state.finished(run))
+        for col, name, q, mode in zip(ui.grid("inset_badges", 3, 3, 3, 3), C.APPROACHES, ctrl.quality, ctrl.modes):
+            colour, icon = BADGES[mode]
+            col.markdown(f"**{name}**")
+            col.badge(f"{mode.capitalize()} {q.score:.2f}", icon=icon, color=colour)
 
 
 def place_line(name):
@@ -152,6 +173,7 @@ def live():
           duration=f"{run['duration'] // 60:02d}:{run['duration'] % 60:02d}", mode_label=STATUS[ctrl.mode],
           details=[f"Seed {run['seed']}", SIMULATORS[run["simulator"]]])
     controls(run)
+    sensors(run)
     if am.ambulance_wait is not None:
         st.caption(f"Ambulance stopped time: {fm.ambulance_wait:.0f} s under fixed timing, {am.ambulance_wait:.0f} s under "
                    "SignalSense (average per ambulance, including any still queued).")

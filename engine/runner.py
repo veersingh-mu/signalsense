@@ -26,13 +26,18 @@ class RunResult:
         return {"scenario": self.scenario, "controller": self.controller, "seed": self.seed, **self.metrics.as_dict()}
 
 
+def kinds(scenario: C.Scenario) -> list[str]:
+    """Controllers to compare: scenarios with bad sensors also run without the fallback."""
+    return list(C.CONTROLLERS) + ([C.NO_FALLBACK] if scenario.sensor_noise or scenario.sensor_fail else [])
+
+
 def make_controller(kind: str, scenario: C.Scenario, weights: C.Weights = C.Weights(),
                     forecast: str = "ewma", use_model: bool = False):
     if kind == "fixed":
         return FixedController()
     if kind == "tuned":
         return TunedFixedController(scenario)
-    return AdaptiveController(Forecaster(forecast, use_model or forecast == "ml"), weights)
+    return AdaptiveController(Forecaster(forecast, use_model or forecast == "ml"), weights, fallback=kind != C.NO_FALLBACK)
 
 
 def make_junction(simulator: str, scenario, demand, controller, seed: int):

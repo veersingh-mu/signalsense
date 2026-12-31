@@ -38,6 +38,7 @@ def new_run(scenario: C.Scenario, seed=C.DEFAULT_SEED, duration=C.DEFAULT_DURATI
         "fixed": fixed, "adaptive": adaptive, "simulator": simulator, "notice": notice,
         "running": running, "speed": speed or old.get("speed", 1), "last": 0.0,
         "demo": {"caption": "Same traffic, two controllers."} if demo else None,
+        "noise": scenario.sensor_noise,
     }
     run["frames"] = [frame(run)]
     st.session_state.run = run
@@ -68,6 +69,7 @@ def advance(run):
     except SumoError:
         fresh = new_run(run["scenario"], run["seed"], run["duration"], running=True, speed=run["speed"],
                         demo=bool(run["demo"]), simulator="builtin")
+        set_noise(fresh, run["noise"])
         fresh["notice"] = SUMO_NOTICE + " It has restarted from the beginning."
 
 
@@ -90,6 +92,11 @@ def _advance(run):
     run["frames"] = run["frames"] or [frame(run)]
     if finished(run):
         run["running"] = False
+
+
+def set_noise(run, share):
+    """Count error on the adaptive junction. Fixed timing does not use sensors."""
+    run["noise"] = run["adaptive"].sensors.noise = share
 
 
 def dispatch(run, approach):
@@ -120,11 +127,11 @@ def demo_after(run):
                      else f"Under fixed timing it is still queued, after {amb[0].waited} s stopped.")
             demo["caption"] = f"SignalSense cleared the ambulance after {amb[1].waited} s stopped. {other}"
     if t == 391:
-        demo["caption"] = "The East sensor failed. Unsafe data, so SignalSense returns to fixed timing."
+        demo["caption"] = "The East sensor failed. East now gets fixed timing, and the other roads stay adaptive."
     if t == 451:
         demo["caption"] = f"The East sensor is back. SignalSense waits for {C.SENSOR_RECOVERY} s of healthy data."
     if t > 451 and adaptive.controller.mode != "fallback" and "is back" in demo["caption"]:
-        demo["caption"] = "Data is healthy again, so adaptive control has resumed."
+        demo["caption"] = "Data is healthy again, so adaptive control has resumed on East."
     if t == 480:
         a, b = fixed.metrics().avg_wait, adaptive.metrics().avg_wait
         demo["caption"] = f"Average wait so far: {a:.1f} s with fixed timing, {b:.1f} s with SignalSense."
