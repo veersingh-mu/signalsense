@@ -30,7 +30,7 @@ if __name__ == "__main__":
 
     pick = np.random.default_rng(42).choice(len(yt), 400, replace=False)
     waits = {}
-    with ProcessPoolExecutor(max_workers=4) as pool:
+    with ProcessPoolExecutor(max_workers=8) as pool:
         for forecast in ("ewma", "ml"):
             jobs = [(s, forecast, seed) for s in C.SCENARIOS for seed in CONTROL_SEEDS]
             waits[forecast] = float(np.mean(list(pool.map(control_job, jobs, chunksize=5))))

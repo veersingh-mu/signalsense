@@ -106,10 +106,12 @@ with st.container(key="panel_table"):
                     trade.append(f"- **Trade-off, {NAMES[s]}:** {label[0].lower() + label[1:]} is {x:.1f} with Adaptive and {y:.1f} with {C.CONTROLLERS[other]}.")
     st.markdown("\n".join(trade) if trade else "Adaptive was not worse than either baseline on any measure in these runs.")
 
-with ui.section("walk", "Fair to people on foot"):
+with ui.section("walk", "Vehicles and people on foot"):
     both = [s for s in order if mean.loc[(s, "adaptive"), "avg_wait"] < mean.loc[(s, "fixed"), "avg_wait"]
             and mean.loc[(s, "adaptive"), "ped_wait"] < mean.loc[(s, "fixed"), "ped_wait"]]
+    longer = sum(mean.loc[(s, "adaptive"), "ped_max_wait"] > mean.loc[(s, "fixed"), "ped_max_wait"] for s in order)
     st.markdown(f"Adaptive cut the average wait for vehicles and for pedestrians in {len(both)} of {len(order)} scenarios against Fixed. "
+                f"The longest pedestrian wait was longer with Adaptive in {longer} of {len(order)}. "
                 "The last column is the time turning vehicles held their lane to let people cross. It is part of the vehicle wait.")
     ui.table(pd.DataFrame([{"Scenario": NAMES[s], "Controller": LABELS[k], "Vehicle wait (s)": mean.loc[(s, k), "avg_wait"],
                             "Longest vehicle wait (s)": mean.loc[(s, k), "max_wait"], "Pedestrian wait (s)": mean.loc[(s, k), "ped_wait"],
@@ -131,7 +133,7 @@ with ui.section("fallback", "When the sensors are wrong"):
                 rows.append({"Scenario": NAMES[s], "Controller": "Adaptive with fallback" if k == "adaptive" else LABELS[k],
                              **{label: every.loc[(s, k), m] for m, label in METRICS.items() if m not in ("queue_pcu", "yield_s", "ped_max_wait")}})
             x, y = every.loc[(s, "adaptive"), "avg_wait"], every.loc[(s, C.NO_FALLBACK), "avg_wait"]
-            result = "made no real difference" if abs(x - y) < 0.5 else "helped" if x < y else "cost a little"
+            result = "made no real difference" if abs(x - y) < 0.5 else "helped" if x < y else "made waiting longer"
             words.append(f"- **{NAMES[s]}:** the fallback {result}. Average wait was {x:.1f} s with it and {y:.1f} s without it.")
         st.markdown("The same controller, with and without its data checks\n\n" + "\n".join(words))
         ui.table(pd.DataFrame(rows), "fallback_table", lamps=("Controller", {**ui.COLOURS, "Adaptive with fallback": ui.LIVE, LABELS[C.NO_FALLBACK]: ui.SOFT}))

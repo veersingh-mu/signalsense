@@ -3,264 +3,264 @@
   {
    "episode": 1,
    "arm": 10,
-   "reward": -45.98,
+   "reward": -34.837,
    "explored": true
   },
   {
    "episode": 2,
    "arm": 11,
-   "reward": -45.683,
+   "reward": -36.824,
    "explored": true
   },
   {
    "episode": 3,
    "arm": 3,
-   "reward": -44.602,
+   "reward": -37.894,
    "explored": true
   },
   {
    "episode": 4,
    "arm": 1,
-   "reward": -48.825,
+   "reward": -43.06,
    "explored": true
   },
   {
    "episode": 5,
-   "arm": 3,
-   "reward": -42.017,
+   "arm": 10,
+   "reward": -32.282,
    "explored": false
   },
   {
    "episode": 6,
-   "arm": 3,
-   "reward": -49.166,
+   "arm": 10,
+   "reward": -37.403,
    "explored": false
   },
   {
    "episode": 7,
    "arm": 6,
-   "reward": -51.8,
+   "reward": -34.922,
    "explored": true
   },
   {
    "episode": 8,
    "arm": 1,
-   "reward": -45.619,
+   "reward": -39.756,
    "explored": true
   },
   {
    "episode": 9,
    "arm": 8,
-   "reward": -50.133,
+   "reward": -40.439,
    "explored": true
   },
   {
    "episode": 10,
-   "arm": 3,
-   "reward": -39.323,
+   "arm": 10,
+   "reward": -30.416,
    "explored": false
   },
   {
    "episode": 11,
-   "arm": 3,
-   "reward": -44.705,
+   "arm": 10,
+   "reward": -31.742,
    "explored": false
   },
   {
    "episode": 12,
-   "arm": 3,
-   "reward": -44.276,
+   "arm": 10,
+   "reward": -36.129,
    "explored": false
   },
   {
    "episode": 13,
-   "arm": 3,
-   "reward": -42.616,
+   "arm": 10,
+   "reward": -33.138,
    "explored": false
   },
   {
    "episode": 14,
-   "arm": 3,
-   "reward": -42.882,
+   "arm": 10,
+   "reward": -32.82,
    "explored": false
   },
   {
    "episode": 15,
-   "arm": 3,
-   "reward": -45.126,
+   "arm": 10,
+   "reward": -35.908,
    "explored": false
   },
   {
    "episode": 16,
    "arm": 0,
-   "reward": -40.948,
+   "reward": -31.708,
    "explored": true
   },
   {
    "episode": 17,
    "arm": 0,
-   "reward": -41.252,
+   "reward": -30.952,
    "explored": false
   },
   {
    "episode": 18,
    "arm": 6,
-   "reward": -46.359,
+   "reward": -38.142,
    "explored": true
   },
   {
    "episode": 19,
    "arm": 0,
-   "reward": -42.575,
+   "reward": -33.376,
    "explored": false
   },
   {
    "episode": 20,
    "arm": 5,
-   "reward": -42.894,
+   "reward": -29.856,
    "explored": true
   },
   {
    "episode": 21,
    "arm": 6,
-   "reward": -47.373,
+   "reward": -35.285,
    "explored": true
   },
   {
    "episode": 22,
    "arm": 5,
-   "reward": -46.814,
+   "reward": -37.213,
    "explored": true
   },
   {
    "episode": 23,
    "arm": 0,
-   "reward": -52.899,
+   "reward": -51.379,
    "explored": false
   },
   {
    "episode": 24,
-   "arm": 3,
-   "reward": -43.225,
+   "arm": 5,
+   "reward": -33.91,
    "explored": false
   },
   {
    "episode": 25,
-   "arm": 3,
-   "reward": -47.649,
+   "arm": 5,
+   "reward": -33.149,
    "explored": false
   },
   {
    "episode": 26,
-   "arm": 3,
-   "reward": -49.226,
+   "arm": 5,
+   "reward": -39.263,
    "explored": false
   },
   {
    "episode": 27,
-   "arm": 0,
-   "reward": -44.464,
+   "arm": 10,
+   "reward": -32.546,
    "explored": false
   },
   {
    "episode": 28,
-   "arm": 0,
-   "reward": -45.19,
+   "arm": 10,
+   "reward": -35.716,
    "explored": false
   },
   {
    "episode": 29,
-   "arm": 0,
-   "reward": -47.277,
+   "arm": 10,
+   "reward": -39.843,
    "explored": false
   },
   {
    "episode": 30,
-   "arm": 3,
-   "reward": -45.175,
+   "arm": 10,
+   "reward": -33.013,
    "explored": false
   },
   {
    "episode": 31,
-   "arm": 3,
-   "reward": -40.8,
+   "arm": 10,
+   "reward": -29.8,
    "explored": false
   },
   {
    "episode": 32,
-   "arm": 3,
-   "reward": -43.31,
+   "arm": 10,
+   "reward": -30.892,
    "explored": false
   },
   {
    "episode": 33,
-   "arm": 3,
-   "reward": -43.723,
+   "arm": 10,
+   "reward": -28.5,
    "explored": false
   },
   {
    "episode": 34,
-   "arm": 3,
-   "reward": -44.823,
+   "arm": 10,
+   "reward": -35.419,
    "explored": false
   },
   {
    "episode": 35,
    "arm": 3,
-   "reward": -49.99,
+   "reward": -42.837,
    "explored": true
   },
   {
    "episode": 36,
-   "arm": 3,
-   "reward": -47.493,
+   "arm": 10,
+   "reward": -37.996,
    "explored": false
   },
   {
    "episode": 37,
-   "arm": 3,
-   "reward": -44.741,
+   "arm": 10,
+   "reward": -35.382,
    "explored": false
   },
   {
    "episode": 38,
-   "arm": 3,
-   "reward": -46.531,
+   "arm": 10,
+   "reward": -37.14,
    "explored": false
   },
   {
    "episode": 39,
-   "arm": 3,
-   "reward": -45.646,
+   "arm": 10,
+   "reward": -34.522,
    "explored": false
   },
   {
    "episode": 40,
-   "arm": 5,
-   "reward": -43.767,
+   "arm": 10,
+   "reward": -31.598,
    "explored": false
   }
  ],
  "counts": [
-  7,
+  4,
   2,
   0,
+  2,
+  0,
+  5,
+  3,
+  0,
+  1,
+  0,
   22,
-  0,
-  3,
-  3,
-  0,
-  1,
-  0,
-  1,
   1
  ],
- "best": 5,
+ "best": 10,
  "weights": {
-  "queue": 0.5,
-  "wait": 0.2,
+  "queue": 0.6,
+  "wait": 0.3,
   "ped": 0.3,
-  "margin": 0.45
+  "margin": 0.35
  },
  "arms": [
   {
@@ -336,6 +336,6 @@
    "margin": 0.45
   }
  ],
- "test_reward_learned": -46.36372619372484,
- "test_reward_default": -46.54482723200336
+ "test_reward_learned": -35.68271657926663,
+ "test_reward_default": -37.72871431311531
 }

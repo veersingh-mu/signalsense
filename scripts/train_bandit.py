@@ -11,7 +11,7 @@ from engine.predictor import DATA
 if __name__ == "__main__":
     result = train()
     chosen, default = ARMS[result["best"]], C.Weights()
-    with ProcessPoolExecutor(max_workers=6) as pool:
+    with ProcessPoolExecutor(max_workers=8) as pool:
         scores = [list(pool.map(reward, [w] * 20, C.EVIDENCE_SEEDS)) for w in (chosen, default)]
     result |= {"weights": asdict(chosen), "arms": [asdict(a) for a in ARMS],
                "test_reward_learned": sum(scores[0]) / 20, "test_reward_default": sum(scores[1]) / 20}

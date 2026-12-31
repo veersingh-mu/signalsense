@@ -171,7 +171,9 @@ if path.exists():
 
 with ui.section("limits", "Assumptions and limits"):
     st.markdown("""
-- Traffic, sensors and the junction are simulated. The one exception is the Camera page, which counts vehicles in a recorded street video. No data from a real signal has been used.
+- All results come from simulation. The one exception is the Camera page, which counts vehicles in a recorded street video. No data from a real signal has been used, and no field trial has been done.
+- The corridor is three junctions in a straight row. Each junction is told exactly which vehicles are coming.
+- Turning vehicles always give way to people on a crosswalk. Real drivers may not.
 - Two simulators can move the traffic: a built-in one, and SUMO through TraCI where it is installed. Both use the same controller.
 - Traffic runs in two lanes per approach. Real two-wheelers filter between vehicles, which would change discharge rates.
 - An ambulance waits in its queue; other vehicles do not pull aside.
