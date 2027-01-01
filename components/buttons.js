@@ -48,5 +48,26 @@
       if (use) f.removeAttribute('tabindex'); else f.tabIndex = -1;
     }
   });
+  // Starting, resetting or choosing a scenario changes the height of the first screen, far above the settings. The settings
+  // row stays where it was on the screen, so the person using it is not moved. Scrolling by hand always wins.
+  const ROWS = '.st-key-grid_3_3_3_3_settings, .st-key-grid_3_3_3_3_actions', HOLD = 3000;
+  let held = 0, inRow = false;
+  function hold(e) {
+    const menu = e.target.closest?.('[data-baseweb="popover"]');       // a list opened from the row is drawn elsewhere in the page
+    if (!menu) inRow = Boolean(e.target.closest?.(ROWS));
+    cancelAnimationFrame(held);
+    const main = document.querySelector('[data-testid="stMain"]'), row = () => document.querySelector(ROWS)?.getBoundingClientRect().top;
+    const top = row(), until = performance.now() + HOLD;
+    if (!inRow || top === undefined) return;
+    (function keep() {
+      const moved = row() - top;
+      if (Math.abs(moved) > 1) main.scrollTop += moved;
+      if (performance.now() < until && !stop.signal.aborted) held = requestAnimationFrame(keep);
+    })();
+  }
+  const release = () => cancelAnimationFrame(held);
+  on('click', hold);
+  on('keydown', e => { if (['Enter', ' '].includes(e.key)) hold(e); else release(); });
+  for (const type of ['wheel', 'touchmove', 'pointerdown']) on(type, release, {passive: true});
   on('touchstart', () => {}, {passive: true});                   // iPhones show the pressed look only when a page listens for touch
 })();

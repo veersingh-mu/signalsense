@@ -214,7 +214,7 @@ html, body, .stApp, .stApp p, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp
 }
 @media (hover: none) { .stApp :is(button[kind="primary"], button[kind="primaryFormSubmit"]):is(:hover, :focus):not(:disabled) { background: var(--color-accent); border-color: var(--color-accent); } }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .stApp :is(.st-key-go_start, .st-key-use_sample) button:hover:not([data-state]) [data-testid="stIconMaterial"], .stApp [data-testid="stExpandSidebarButton"]:hover [data-testid="stIconMaterial"], .stApp details:not([open]) > summary:hover [data-testid="stIconMaterial"] { translate: var(--motion-nudge) 0; }
+  .stApp :is(.st-key-go_start, .st-key-go_start_settings, .st-key-use_sample) button:hover:not([data-state]) [data-testid="stIconMaterial"], .stApp [data-testid="stExpandSidebarButton"]:hover [data-testid="stIconMaterial"], .stApp details:not([open]) > summary:hover [data-testid="stIconMaterial"] { translate: var(--motion-nudge) 0; }
   .stApp [class*="st-key-back_"] button:hover:not([data-state]) [data-testid="stIconMaterial"], .stApp [data-testid="stSidebarCollapseButton"] button:hover [data-testid="stIconMaterial"] { translate: calc(-1 * var(--motion-nudge)) 0; }
   .stApp [data-testid="stDownloadButton"] button:hover:not([data-state]) [data-testid="stIconMaterial"] { translate: 0 var(--motion-nudge); }
   .stApp [data-testid="stFileUploaderDropzone"] button:hover [data-testid="stIconMaterial"] { translate: 0 calc(-1 * var(--motion-nudge)); }

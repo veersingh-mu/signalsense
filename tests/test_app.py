@@ -47,6 +47,24 @@ def test_live_page_works_offline_and_buttons_act():
     assert app.session_state.run["fixed"].t == 0
 
 
+def test_run_can_be_started_beside_the_settings():
+    """Choosing a scenario or failing a sensor should not need a scroll back to the top."""
+    app = open_app()
+    def below(name):
+        next(b for b in app.button if b.key == f"{name}_settings").click().run()
+        assert not app.exception
+    app.selectbox(key="live_scenario").select("unbalanced").run()
+    press(app, "Fail sensor")
+    below("go_start")
+    run = app.session_state.run
+    assert run["running"] and run["scenario"].id == "unbalanced"
+    run["last"] = 0
+    app.run()
+    assert run["adaptive"].controller.modes.count("fallback") == 1      # only the failed road, and only it
+    below("go_pause")
+    assert not app.session_state.run["running"]
+
+
 @pytest.mark.parametrize("page", ["camera", "corridor", "evidence", "scenarios", "how_it_works", "report"])
 def test_other_pages_render(page):
     app = open_app()

@@ -128,6 +128,16 @@ def metric_strip(f, a):
     ])
 
 
+def start_button(slot, run, place=""):
+    """Start, Pause or Run again. Shown at the top, and again beside the settings so nobody has to scroll back up."""
+    if state.finished(run):
+        slot.button("Run again", key=f"back_live{place}", icon=":material/replay:", type="primary", width="stretch", on_click=run_again)
+    elif run["running"]:
+        slot.button("Pause", key=f"go_pause{place}", icon=":material/pause:", type="primary", width="stretch", on_click=set_running, args=(False,))
+    else:
+        slot.button("Start", key=f"go_start{place}", icon=":material/play_arrow:", type="primary", width="stretch", on_click=set_running, args=(True,))
+
+
 def hero(run):
     """One headline, one sentence, one button. It fills the first screen until a run starts."""
     ready = not run["running"] and run["fixed"].t == 0
@@ -145,12 +155,7 @@ def hero(run):
             st.markdown("One follows a timer, the other responds.")
         with st.container(key="hero_actions"):
             main, link = ui.grid("start", 2, 3, vertical_alignment="center")
-        if state.finished(run):
-            main.button("Run again", key="back_live", icon=":material/replay:", type="primary", width="stretch", on_click=run_again)
-        elif run["running"]:
-            main.button("Pause", icon=":material/pause:", type="primary", width="stretch", on_click=set_running, args=(False,))
-        else:
-            main.button("Start", key="go_start", icon=":material/play_arrow:", type="primary", width="stretch", on_click=set_running, args=(True,))
+        start_button(main, run)
         link.button("Run guided demo", type="tertiary", on_click=start_demo)
         if ready:
             hero_fan(key="hero_fan", default=None)
@@ -159,7 +164,7 @@ def hero(run):
 def controls(run):
     done = state.finished(run)
     speed, approach, scenario, simulator = ui.grid("settings", 3, 3, 3, 3)
-    dispatch, fail, clear = ui.grid("actions", 3, 3, 3)
+    dispatch, fail, clear, go = ui.grid("actions", 3, 3, 3, 3, vertical_alignment="center")
     # The run is the source of truth, so the controls always show what is really running
     st.session_state.live_speed = run["speed"]
     st.session_state.live_scenario = run["scenario"].id
@@ -170,6 +175,7 @@ def controls(run):
     fail.button("Fail sensor", type="tertiary", on_click=run["adaptive"].fail_sensor, args=(side,),
                disabled=done, help="Fails the chosen approach's sensor for 60 simulated seconds.")
     clear.button("Reset", type="tertiary", on_click=reset)
+    start_button(go, run, "_settings")
     options = list(C.SCENARIOS) + (["custom"] if "custom" in st.session_state else [])
     scenario.selectbox("Scenario", options, key="live_scenario", on_change=pick_scenario,
                        format_func=lambda s: C.SCENARIOS[s].name if s in C.SCENARIOS else "Custom")
