@@ -6,7 +6,7 @@ from urllib.parse import quote, urlparse
 
 import streamlit as st
 
-from components import BUTTONS, GRID, GRID_OVERLAY, SCROLL, TOKENS, panel
+from components import GRID, GRID_OVERLAY, TOKENS, panel, script
 
 # Charts take colours, not CSS variables, so read the same values out of the shared style files
 _css = dict(re.findall(r"--([a-z-]+): (#[0-9A-F]{6})", TOKENS + GRID))
@@ -268,14 +268,14 @@ html, body, .stApp, .stApp p, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp
 
 def global_css():
     st.html(CSS)
-    st.html(f"<script>{BUTTONS}</script>", unsafe_allow_javascript=True)
+    st.html(f"<script>{script('buttons.js')}</script>", unsafe_allow_javascript=True)
     if urlparse(st.context.url or "").hostname in ("localhost", "127.0.0.1"):    # development only
         st.html(f"<script>{GRID_OVERLAY}</script>", unsafe_allow_javascript=True)
 
 
 def sheet():
     """The dark first screen: a sheet behind the words with a road drawn on it, and the script that ties both to the scroll."""
-    st.html(f'<div class="sheet" aria-hidden="true"><div class="road"><i></i></div></div><script>{SCROLL}</script>', unsafe_allow_javascript=True)
+    st.html(f'<div class="sheet" aria-hidden="true"><div class="road"><i></i></div></div><script>' + script('scroll.js') + '</script>', unsafe_allow_javascript=True)
 
 
 def headline(text, reveal=False):

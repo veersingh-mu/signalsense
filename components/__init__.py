@@ -20,9 +20,12 @@ hero_fan = components.declare_component("hero", path=str(HERE / "hero"))
 _panels = components.declare_component("panels", path=str(HERE / "panels"))
 TOKENS = (HERE / "panels" / "tokens.css").read_text(encoding="utf-8")
 GRID = (HERE / "panels" / "grid.css").read_text(encoding="utf-8")
-BUTTONS = (HERE / "buttons.js").read_text(encoding="utf-8")
-SCROLL = (HERE / "scroll.js").read_text(encoding="utf-8")
 GRID_OVERLAY = (HERE / "grid_overlay.js").read_text(encoding="utf-8")
+
+
+def script(name: str) -> str:
+    """Read when a page opens, not once at import: a running server notices changed Python files, but not changed scripts."""
+    return (HERE / name).read_text(encoding="utf-8")
 
 
 def panel(kind: str, key: str, **props) -> None:
